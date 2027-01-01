@@ -124,8 +124,8 @@ function resume(t) {
 // 마실이 끝났는데 아직 '다녀왔어요'를 누르지 않은 동네. 하루까지만 묻는다
 const went = () => { const t = store.get('went'); return t && !trip() && Date.now() < t.end + 864e5 ? t : null };
 let ended = false; // 등불이 끝나 돌아가는 중
-function quit() {
-  if (!store.get('trip') && !ended) return; ended = false; store.set('trip', null); going();
+function quit(force) {
+  if (!force && !store.get('trip') && !ended) return; ended = false; store.set('trip', null); going();
   live = true; $('d').value = clock(nowMin()); if (left() < 60) setReturn(Math.ceil((nowMin() + 180) / 10) * 10);
 }
 // 보고 있는 코스로 나선다. 정해 둔 시각이 지났으면 지금부터 다시 재고, 모자라면 나서지 않는다
@@ -181,7 +181,7 @@ async function show() {
   } catch { if (mine === turn) { seat(true); $('pick').hidden = true; say('동네 정보를 불러오지 못했습니다. 연결을 확인하고 다시 열어 주세요.', true) } return } finally { clearTimeout(slow) }
   $('pick').querySelector('.plate').after(act);
   shown = Object.assign(p, { forced, tomorrow, air, chosen: p === ways[first] }); seat(); act.hidden = false; lights(); paint();
-  $('done').hidden = !on && !(store.get('been') || []).includes(p.c.k); $('done').textContent = (store.get('been') || []).includes(p.c.k) ? '다녀온 표시 지우기' : '다녀왔어요';
+  $('done').hidden = !on && !(store.get('been') || []).includes(p.c.k); $('done').textContent = !on && (store.get('been') || []).includes(p.c.k) ? '다녀온 표시 지우기' : '다녀왔어요';
   $('alt').hidden = !!on || ways.length < 2; $('alt').textContent = `이 동네 다른 가게 ${alt % ways.length + 1}/${ways.length}`;
   $('bell').onclick = () => remind(p); $('quick').hidden = p.tomorrow; $('leave').hidden = !!on || p.tomorrow; $('light').hidden = !on && !p.tomorrow; $('skip').hidden = !!on; $('meal').hidden = !!on;
   // 단추 묶음을 옮기면 초점이 풀리므로 누르던 단추로 돌려놓는다
@@ -230,9 +230,11 @@ function tick() {
 
 // 일어날 시각의 실제 날짜. 자정을 넘기는 마실과 내일 나서는 마실은 하루씩 더한다
 const leaveAt = p => new Date().setHours(0, p.leave + (p.leave < mins('d') ? 1440 : 0) + (p.tomorrow ? 1440 : 0), 0, 0);
+// 마실 중이면 나설 때 정해 둔 시각을 쓴다. 자정이 지나 다시 계산하면 하루가 밀린다
+const wake = p => (trip() || { end: leaveAt(p) }).end;
 // 일어날 시각을 휴대폰 캘린더에 넣는 파일. 5분 전과 제때 두 번 알린다
 function remind(p) {
-  const d = new Date(leaveAt(p)), stamp = t => new Date(t).toISOString().replace(/[-:]|\.\d+/g, '');
+  const d = new Date(wake(p)), stamp = t => new Date(t).toISOString().replace(/[-:]|\.\d+/g, '');
   const bell = t => ['BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:마실', `TRIGGER:${t}`, 'END:VALARM'];
   const text = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//masil//KO', 'BEGIN:VEVENT', `UID:${+d}-masil`, `DTSTAMP:${stamp(Date.now())}`, `DTSTART:${stamp(d)}`, `DTEND:${stamp(+d + 6e5)}`, `SUMMARY:이제 일어날 시간 (${clock(ret)}까지 돌아가기)`, `DESCRIPTION:${dong(p.c)} 마실`, ...bell('-PT5M'), ...bell('PT0M'), 'END:VEVENT', 'END:VCALENDAR', ''].join('\r\n');
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([text], { type: 'text/calendar' })), download: 'masil.ics' }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4);
@@ -300,7 +302,9 @@ function moved(e) {
   if (d < .3) lamp.ready = true;
   if (lamp.out && lamp.steps < 10 && lamp.ready && d > .8 && now > lamp.buzz && now - lamp.last > 300) { lamp.last = now; lamp.ready = false; step(1) }
 }
-function dark() { if (!lamp) return; clearInterval(lamp.timer); clearInterval(lamp.bell); removeEventListener('devicemotion', moved); if (lamp.lock) lamp.lock.release(); if (lamp.sound) lamp.sound.close(); const end = lamp.steps > 9 && !lamp.quick; lamp = null; if (end) ended = Date.now(); going();
+function dark() { if (!lamp) return; clearInterval(lamp.timer); clearInterval(lamp.bell); removeEventListener('devicemotion', moved); if (lamp.lock) lamp.lock.release(); if (lamp.sound) lamp.sound.close(); const end = lamp.steps > 9 && !lamp.quick, was = document.documentElement.classList.contains('going') && !ended; lamp = null; if (end) ended = Date.now(); going();
+  // 등불을 켜 둔 사이에 마실이 끝났거나 다른 탭에서 그만뒀다
+  if (!end && was && !trip()) { quit(true); return redo() }
   if (end) { $('act').firstElementChild.hidden = true; $('pick').querySelector('.leave').hidden = true; say(`${clock(ret)}까지 돌아가는 길입니다. ‘다녀왔어요’를 누르면 지도에 파란 점으로 남습니다.`) } }
 // 카페에서 다시 열었을 때 이어서 켤 수 있게 남겨 둔 마실
 function going() {
@@ -340,8 +344,10 @@ const habit = () => { if (!D || !left() || !origin()) return; const h = store.ge
 const keep = () => { habit(); if (left() && origin() && ret >= 750 && ret <= 1410) late = `다음 ${'일월화수목금토'[setOff().getDay()]}요일에도 ${clock(ret)}까지로 둡니다. ` };
 $('o').onchange = () => { quit(); here = null; store.set('here', null); if (origin()) store.set('from', $('o').value.trim()); habit(); location.hash ? show() : redo() };
 $('o').onfocus = () => $('o').select();
-$('d').onchange = () => { const at = $('d').value; quit(); $('d').value = at; live = false; if (!left()) setReturn(mins('d') + 180); redo() };
-$('r').onchange = () => { setReturn(mins('r')); trip() ? delay() : (delay(), keep()); show() };
+// 글자로 고치는 도중에는 칸이 비거나 엉뚱한 시각이 된다. 빈 값은 무시하고, 약속한 시각은 저절로 바꾸지 않는다
+let before = ''; for (const k of ['d', 'r']) { $(k).onfocus = () => before = $(k).value; $(k).onblur = () => { if (!$(k).value) $(k).value = before } }
+$('d').onchange = () => { const at = $('d').value; if (!at) return; quit(); $('d').value = at; live = false; redo() };
+$('r').onchange = () => { if (!$('r').value) return; setReturn(mins('r')); trip() ? delay() : (delay(), keep()); show() };
 $('now').onclick = () => { quit(); live = true; $('d').value = clock(nowMin()); if (left() < 60) setReturn(Math.ceil((nowMin() + 180) / 10) * 10); redo() };
 $('b').oninput = () => { if (!D) return; setReturn(Math.ceil((mins('d') + +$('b').value) / 5) * 5); lights() };
 $('map').onclick = e => {
@@ -358,8 +364,8 @@ $('f').onsubmit = e => { e.preventDefault(); $('o').blur() };
 $('alt').onclick = () => { alt++; show() };
 $('skip').onclick = () => { if (!shown) return; quit(); alt = 0; if (location.hash) history.replaceState(null, '', location.pathname); skip++; cur = null; show(); scrollTo({ top: 0 }) };
 $('done').onclick = () => {
-  if (!shown) return; if ((store.get('went') || {}).k === shown.c.k) store.set('went', null); quit();
-  alt = 0; const old = store.get('been') || [], undo = old.includes(shown.c.k), been = undo ? old.filter(k => k !== shown.c.k) : [...old, shown.c.k]; store.set('been', been); if (location.hash) history.replaceState(null, '', location.pathname); cur = null; show(); $('been').textContent = undo ? '다녀온 표시를 지웠습니다.' : `다녀온 동네 ${been.length}곳. 지도에 파란 점으로 남고, 다시 권하지 않습니다.`;
+  if (!shown) return; const back = !!trip() || !!ended; if ((store.get('went') || {}).k === shown.c.k) store.set('went', null); quit();
+  alt = 0; const old = store.get('been') || [], undo = !back && old.includes(shown.c.k), been = undo ? old.filter(k => k !== shown.c.k) : [...new Set([...old, shown.c.k])]; store.set('been', been); if (location.hash) history.replaceState(null, '', location.pathname); cur = null; show(); $('been').textContent = undo ? '다녀온 표시를 지웠습니다.' : `다녀온 동네 ${been.length}곳. 지도에 파란 점으로 남고, 다시 권하지 않습니다.`;
 };
 $('share').onclick = async () => {
   const url = coffee ? $('pick').querySelector('.stop h3 a').href : new URL(shown.c.p + (shown.i ? `${shown.i + 1}.html` : ''), location.href).href, title = `오늘 마실은 ${shown.c.k.split('-').pop()}`;
@@ -372,7 +378,7 @@ $('loc').onclick = () => {
 };
 $('light').onclick = () => shown.tomorrow ? $('quick').onclick() : depart() && light(trip());
 $('leave').onclick = () => { if (depart()) scrollTo({ top: 0 }) };
-$('quick').onclick = () => { const p = shown, v = p.c.v[p.i]; light({ st: v.s[1], at: v.b, name: dong(p.c), home: ret, end: leaveAt(p) }, true) };
+$('quick').onclick = () => { const p = shown, v = p.c.v[p.i]; light({ st: v.s[1], at: v.b, name: dong(p.c), home: ret, end: wake(p) }, true) };
 $('trip').querySelector('.btn').onclick = () => {
   if (trip()) return light(trip());
   const t = went(); if (t) { store.set('been', [...new Set([...store.get('been') || [], t.k])]); store.set('went', null); $('been').textContent = `${josa(t.name, '을', '를')} 지도에 파란 점으로 남겼습니다.` } going(); redo();
@@ -387,7 +393,7 @@ $('tell').onclick = async () => {
   try { if (navigator.share) await navigator.share({ text }); else { await navigator.clipboard.writeText(text); $('tell').textContent = '글을 복사했습니다' } } catch (e) { if (e.name !== 'AbortError') prompt('이 글을 복사하세요', text) }
 };
 document.addEventListener('visibilitychange', awake);
-addEventListener('hashchange', () => { if (!/^#(zero|fresh|lampday)$/.test(location.hash)) { if (trip()) return history.replaceState(null, '', location.pathname); alt = 0; show() } });
+addEventListener('hashchange', () => { if (!/^#(zero|fresh|lampday)$/.test(location.hash)) { if (trip() || ended) return history.replaceState(null, '', location.pathname); alt = 0; show() } });
 $('names').onclick = e => { if (e.target.closest('a')) scrollTo({ top: 0 }) };
 
 (async () => {
@@ -402,9 +408,11 @@ $('names').onclick = e => { if (e.target.closest('a')) scrollTo({ top: 0 }) };
   if (h && h.day !== today() && gap >= 60 && gap <= 720) { if (h.from) { $('o').value = h.from; here = null } setReturn(h.ret); late = `${h.on === today() ? '어제 정한 대로' : `지난 ${'일월화수목금토'[setOff().getDay()]}요일처럼`} ${$('o').value}, ${clock(ret)}까지로 두었습니다. ` }
   // 역 페이지에서 오면 그 역에서 나선다
   const q = new URLSearchParams(location.search).get('from'); if (q) { $('o').value = q; here = null; late = '' }
-  const beat = () => { const was = document.documentElement.classList.contains('going'); going(); if (was && !trip() && !lamp && (!ended || Date.now() > ended + 36e5)) { quit(); return redo() } tick() };
+  const opened = today(), beat = () => { const was = document.documentElement.classList.contains('going'); going(); if (was && !trip() && !lamp && (!ended || Date.now() > ended + 36e5)) { quit(true); return redo() }
+    // '내일' 코스를 보다가 날이 바뀌면 오늘 것으로 다시 연다
+    if (shown && shown.tomorrow && !lamp && opened !== today()) return location.reload(); tick() };
   // 다른 탭에서 나서거나 그만두면 이 탭도 맞춘다
-  addEventListener('storage', e => { if (e.key === 'trip' && !lamp && !!JSON.parse(e.newValue) !== document.documentElement.classList.contains('going')) location.reload() });
+  addEventListener('storage', e => { if (e.key !== 'trip' || lamp) return; const t = JSON.parse(e.newValue); if (!!t !== document.documentElement.classList.contains('going') || t && t.home !== ret) location.reload() });
   going(); setInterval(beat, 5000); document.addEventListener('visibilitychange', beat);
   // 날씨는 있으면 쓰고, 늦거나 안 오면 없이 고른다. 정해지기 전에는 예시 동네를 가려 둔다
   say('오늘 날씨를 보고 동네를 고르는 중입니다.');

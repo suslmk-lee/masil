@@ -111,3 +111,5 @@ form input:disabled { color: var(--ink); -webkit-text-fill-color: var(--ink); op
 summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; gap: 10px } summary::after { content: "펼치기"; font-size: 15px; color: var(--blue); text-decoration: underline; text-underline-offset: 4px } [open] > summary::after { content: "접기" } summary h2 { margin: 0 } #names summary::after { content: none }
 @media (max-width: 559px) { .plate { margin-top: -8px } .plate h2 { margin-bottom: 8px } }
 #dawn:focus { outline: none } @media (max-height: 440px) { #dawn p { top: 50% } #picks { margin-top: 10px; min-height: 90px } }
+/* 동네 정보를 못 불러와도 등불은 켤 수 있게 한다 */
+.going:has(#pick[hidden]) #trip .btn { display: inline-flex }
