@@ -10,7 +10,7 @@ const clock = m => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String
 const say = (t, bad) => { $('msg').textContent = t; $('msg').className = bad ? 'bad' : '' };
 
 // 지하철 시간(분). 타고 내리는 데 4분, 갈아탈 때는 환승 시간에 기다리는 3분을 더한다
-let reached = {};
+let reached = {}, lit = '';
 function subway(o) {
   const key = o.p.join(); if (reached.key === key) return reached.min;
   const N = D.net, K = N.lines.length, next = {}, at = {}, best = {}, min = {}, todo = [], done = new Set();
@@ -78,7 +78,12 @@ const nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMin
 const left = () => { const m = (ret - mins('d') + 1440) % 1440; return m > 720 ? 0 : m };
 const hours = m => m < 60 ? `${m}분` : `${Math.floor(m / 60)}시간${m % 60 ? ` ${m % 60}분` : ''}`;
 const dong = c => c.k.split('-').pop(), josa = (w, a, b) => w + ((w.charCodeAt(w.length - 1) - 44032) % 28 ? a : b);
-const origin = () => { const n = $('o').value.trim(), name = D.stations[n] ? n : n + '역', p = here || D.stations[name]; return p && { p, name: here ? '' : name } };
+const ALIAS = { 홍대: '홍대입구역', 건대: '건대입구역', 이대: '이대역', 숙대: '숙대입구역', 교대: '교대역', 어대: '어린이대공원역', 디엠씨: '디지털미디어시티역', DMC: '디지털미디어시티역', 고터: '고속터미널역', 가디단: '가산디지털단지역', 구디단: '구로디지털단지역' };
+const station = n => {
+  const full = [n, n + '역', ALIAS[n.replace(/역$/, '')]].find(x => x && D.stations[x]); if (full || !n) return full;
+  const some = Object.keys(D.stations).filter(x => x.startsWith(n.replace(/역$/, ''))); return some.length === 1 ? some[0] : '';
+};
+const origin = () => { const n = $('o').value.trim(), name = station(n), p = here || D.stations[name]; return p && { p, name: here ? '' : name } };
 function setReturn(m) { ret = (m + 1440) % 1440; $('r').value = clock(ret); store.set('ret', { day: today(), ret }) }
 function lights() {
   const from = origin(), budget = left(), been = store.get('been') || [];
@@ -94,10 +99,18 @@ function lights() {
   $('name').textContent = shown ? dong(shown.c) : '';
   if (shown) { $('name').setAttribute('x', Math.min(w - 40, Math.max(40, shown.c.g[0]))); $('name').setAttribute('y', shown.c.g[1] < 40 ? shown.c.g[1] + 27 : shown.c.g[1] - 14) }
   $('count').innerHTML = `<b>${hours(budget)}</b>이면 ${count}곳`;
+  // 지도를 누르기 어려운 사람을 위해 켜진 동네를 이름으로도 고르게 한다. 시간이 넉넉한 곳부터
+  const names = D.courses.map((c, i) => [need[i], c]).filter((_, i) => on[i]).sort((a, b) => a[0] - b[0]).map(([t, c]) => `<a href="#${c.k}">${dong(c)} <span>${hours(t)}</span></a>`).join(' ');
+  $('names').hidden = !count; if (lit !== names) { lit = names; $('names').firstElementChild.textContent = `켜진 동네 ${count}곳을 이름으로 고르기`; $('names').lastElementChild.innerHTML = names }
   const wait = last < 0 ? 0 : budget - need[last], who = last < 0 ? '' : dong(D.courses[last]);
   $('next').textContent = (last < 0 ? '켜진 동네가 없습니다. 돌아올 시각을 늦춰 보세요.' : live ? `${wait + 1}분 뒤 ${josa(who, '이', '가')} 꺼집니다. 30분 뒤에는 ${need.filter(n => n <= budget - 30).length}곳만 남습니다.` : `시간을 줄이면 ${who}부터 꺼집니다.`) + (been.length ? ` 파란 점은 다녀온 ${been.length}곳.` : '');
 }
 
+// 나선 마실. 지금 보는 것이 그 코스이면 시간이 흘러도 다시 고르지 않는다
+const gone = p => { const t = store.get('trip'); return t && t.k && Date.now() < t.end + 36e5 && p && t.k === p.c.k && t.i === p.i && t.d === mins('d') && t.home === ret && t.coffee === coffee ? t : null };
+function resume(t) {
+  live = false; coffee = t.coffee; here = t.here; $('o').value = t.o; $('d').value = clock(t.d); ret = t.home; $('r').value = clock(ret); cur = { c: D.courses.find(c => c.k === t.k), i: t.i }; if (!cur.c) cur = null; skip = alt = 0;
+}
 const unhash = () => { try { return decodeURIComponent(location.hash.slice(1)) } catch { return '' } };
 
 async function show() {
@@ -105,10 +118,10 @@ async function show() {
   const mine = ++turn, name = $('o').value.trim(), from = origin(), budget = left(), start = mins('d');
   act.hidden = true; shown = null; lights();
   const fail = t => { seat(true); cur = null; $('pick').hidden = true; say(late + t, true); late = '' };
-  if (!from) return fail(`‘${name}’은 역 목록에 없습니다. 수도권 전철역 이름으로 넣어 주세요. 경의중앙선에만 있는 역은 아직 없습니다.`);
+  if (!from) return fail(`‘${name}’${josa(name || '역', '은', '는').slice(-1)} 역 목록에 없습니다. 수도권 전철역 이름으로 넣어 주세요. 경의중앙선에만 있는 역은 아직 없습니다.`);
   if (!budget) return fail(live ? `${clock(ret)}이 됐습니다. 다음에 돌아올 시각을 정해 주세요.` : '돌아올 시각이 나서는 시각보다 이릅니다. 시각을 다시 정해 주세요.');
   const [wanted, no] = unhash().split('/'), forced = D.courses.find(c => c.k === wanted);
-  const tomorrow = !live && start < nowMin() - 5, air = weather(start, budget, tomorrow);
+  const tomorrow = !live && start < nowMin() - 5 && !gone(cur), air = weather(start, budget, tomorrow);
   // 고른 동네는 시간 안에 되는 동안 그대로 둔다
   if (!forced && !(cur && plans(cur.c, from, budget).length)) cur = choose(from, budget, name.replace(/역$/, ''), air && air.bad, start).p;
   const c = forced || cur && cur.c;
@@ -135,7 +148,7 @@ async function show() {
   shown = Object.assign(p, { forced, tomorrow, air, chosen: p === ways[first] }); seat(); act.hidden = false; lights(); paint();
   $('done').textContent = (store.get('been') || []).includes(p.c.k) ? '다녀온 표시 지우기' : '다녀왔어요';
   $('alt').hidden = ways.length < 2; $('alt').textContent = `이 동네 다른 가게 ${alt % ways.length + 1}/${ways.length}`;
-  $('bell').onclick = () => remind(p); $('light').hidden = $('quick').hidden = false;
+  $('bell').onclick = () => remind(p); $('light').hidden = $('quick').hidden = false; $('leave').hidden = !!gone(p) || p.tomorrow || p.total > budget;
   if (!forced) { const seen = store.get('seen') || {}; seen[today()] = p.c.k; store.set('seen', Object.fromEntries(Object.entries(seen).slice(-14))) }
 }
 
@@ -157,10 +170,10 @@ function paint() {
   $('pick').querySelector('.trip').replaceChildren(clock(start), Object.assign(document.createElement('i'), { textContent: ' → ' }), Object.assign(document.createElement('strong'), { textContent: `${clock(start + p.total)} 귀가` }));
   // 마지막 걷기와 돌아오는 시간을 거꾸로 빼면 카페에서 일어나야 하는 시각
   const [cafe, off] = times.slice(-2).map(t => +t.dataset.off); p.leave = ret - p.back - (off - cafe - 40);
-  const box = $('pick').querySelector('.leave'); box.hidden = over > 0; $('act').firstElementChild.hidden = over > 0; $('light').textContent = `탁자 등불 켜기 · ${clock(p.leave + 1440)}에 꺼짐`; box.firstElementChild.innerHTML = `늦어도 <b>${clock(p.leave + 1440)}</b>에는 일어나야 ${clock(ret)}까지 돌아옵니다.`;
+  const box = $('pick').querySelector('.leave'); box.hidden = over > 0; $('act').firstElementChild.hidden = over > 0; $('light').textContent = `탁자 등불 켜기 · ${clock(p.leave + 1440)}에 일어나기`; box.firstElementChild.innerHTML = `늦어도 <b>${clock(p.leave + 1440)}</b>에는 일어나야 ${clock(ret)}까지 돌아옵니다.`;
   const stale = (Date.now() - new Date(D.week + 'T00:00+09:00')) / 864e5 > 14 ? ` 추천은 ${D.week} 주 측정이라 오래됐을 수 있습니다.` : '';
   const walk = air ? `${air.text}. ${air.bad && !p.forced && p.chosen && p.walk <= 15 ? `그래서 밖에서 ${p.walk}분만 걷는 곳으로 골랐습니다.` : `밖에서 걷는 시간은 ${p.walk}분입니다.`}` : `밖에서 걷는 시간은 ${p.walk}분입니다.`;
-  const go = over > 0 ? `${clock(ret)}까지 돌아오기에는 ${over}분 모자랍니다.` : `${p.tomorrow ? '내일 ' : ''}늦어도 ${clock(start + budget - p.total)}에 나서면 됩니다.`;
+  const go = gone(p) ? `${clock(start)}에 나선 마실입니다. 이 코스를 그대로 둡니다.` : over > 0 ? `${clock(ret)}까지 돌아오기에는 ${over}분 모자랍니다.` : `${p.tomorrow ? '내일 ' : ''}늦어도 ${clock(start + budget - p.total)}에 나서면 됩니다.`;
   const shut = p.coffee ? (arrive % 1440 < 600 || arrive % 1440 > 1260 ? ` ${clock(arrive)}에 도착하면 카페가 닫았을 수 있으니 먼저 확인하세요.` : '') : arrive % 1440 < 630 || arrive % 1440 > 1200 ? ` ${clock(arrive)}에 도착하면 식당이 닫았을 수 있으니 먼저 확인하세요.` : p.late && arrive < 1020 ? ' 고깃집은 오후 늦게 여는 곳이 많으니 먼저 확인하세요.' : '';
   say(`${late}${go} ${walk}${shut}${stale}`, over > 0); late = '';
 }
@@ -186,12 +199,14 @@ function remind(p) {
 
 // 탁자 등불: 켜진 동네의 노란 점이 화면을 채웠다가 일어날 시각까지 줄어들고, 꺼지면 열 걸음 걸을 때까지 소리를 낸다
 let lamp = null;
-const trip = p => ({ name: dong(p.c), st: p.c.v[p.i].s[1], at: p.c.v[p.i].b, home: ret, begin: Date.now(), end: leaveAt(p) });
+const trip = p => gone(p) || ({ k: p.c.k, i: p.i, d: mins('d'), o: $('o').value.trim(), here, coffee, name: dong(p.c), st: p.c.v[p.i].s[1], at: p.c.v[p.i].b, home: ret, end: leaveAt(p) });
 async function light(t, quick) {
-  const box = $('lamp'), sound = window.AudioContext && new AudioContext(), real = t.end - Date.now();
-  if (quick) t = { ...t, begin: Date.now(), end: Date.now() + 1e4 }; else store.set('trip', t);
+  if (lamp) dark();
+  const box = $('lamp'), sound = (navigator.audioSession && (navigator.audioSession.type = 'playback'), window.AudioContext && new AudioContext()), real = t.end - Date.now();
+  // 처음 켠 때부터 줄어든다. 껐다 켜도 이어진다
+  t = quick ? { ...t, begin: Date.now(), end: Date.now() + 1e4 } : { ...t, begin: t.begin || Date.now() }; if (!quick) store.set('trip', t);
   lamp = { t, quick, real, sound, steps: 0, out: false, seen: Date.now() + 5e3, mean: 9.8, last: 0, buzz: 0, ready: true, text: '' };
-  box.className = 'held'; box.showModal(); draw();
+  box.className = 'held'; $('warn').textContent = ''; box.showModal(); box.focus(); draw();
   lamp.timer = setInterval(draw, 200);
   // 아이폰은 눌렀을 때 물어봐야 움직임을 알려 준다. 안 되면 화면을 눌러 걸음을 센다
   try { if (window.DeviceMotionEvent && DeviceMotionEvent.requestPermission) await DeviceMotionEvent.requestPermission() } catch {}
@@ -203,8 +218,8 @@ async function awake() {
   try {
     if (lamp.lock) return;
     const lock = await navigator.wakeLock.request('screen'); if (!lamp) return lock.release();
-    lamp.lock = lock; lock.onrelease = () => { if (lamp) lamp.lock = null };
-  } catch {}
+    lamp.lock = lock; lock.onrelease = () => { if (lamp) lamp.lock = null }; $('warn').textContent = '';
+  } catch { if (lamp) $('warn').textContent = '이 기기는 화면이 저절로 꺼질 수 있습니다. 꺼지면 울리지 않으니 캘린더 알림도 넣어 두세요.' }
 }
 // 같은 글을 다시 쓰지 않아야 화면 낭독기가 되풀이해 읽지 않는다
 function tell(html) { if (lamp.text !== html) $('lamp').querySelector('.lt').innerHTML = lamp.text = html }
@@ -299,23 +314,29 @@ $('loc').onclick = () => {
   navigator.geolocation.getCurrentPosition(p => { here = [p.coords.longitude, p.coords.latitude]; $('o').value = '지금 있는 곳'; redo() }, () => say('위치를 받지 못했습니다. 역 이름을 넣어 주세요.', true), { timeout: 10000 });
 };
 $('light').onclick = () => light(trip(shown));
+$('leave').onclick = () => {
+  // 나선 시각을 지금으로 맞추고 붙들어 둔다
+  const c = shown.c, i = shown.i; live = false; $('d').value = clock(nowMin()); cur = { c, i }; const p = plans(c, origin()).find(x => x.i === i);
+  p.leave = ret - p.back - c.v[i].r; store.set('trip', null); store.set('trip', trip(p)); going(); alt = 0; if (location.hash) history.replaceState(null, '', location.pathname); show(); scrollTo({ top: 0 });
+};
 $('quick').onclick = () => light(trip(shown), true);
 $('trip').querySelector('.btn').onclick = () => light(store.get('trip'));
-$('trip').querySelector('.ln').onclick = () => { store.set('trip', null); going() };
-$('lamp').onclick = e => { if (!lamp || e.target.closest('a, button')) return; if (!lamp.out) lamp.seen = Date.now() + 4e3; else if (lamp.steps < 10) step(1) };
-$('off').onclick = () => $('lamp').close(); $('lamp').onclose = dark;
+$('trip').querySelector('.ln').onclick = () => { store.set('trip', null); going(); live = true; $('d').value = clock(nowMin()); if (left() < 60) setReturn(Math.ceil((nowMin() + 180) / 10) * 10); redo() };
+$('lamp').onclick = e => { if (!lamp || e.target.closest('a, button')) return; if (!lamp.out) lamp.seen = Date.now() + 4e3; else if (lamp.steps < 10 && !lamp.felt) step(1) };
+$('off').onclick = () => $('lamp').close(); $('lamp').onclose = () => { if (!$('lamp').open) dark() };
 $('tell').onclick = async () => {
   const text = `${lamp.t.name}에서 이제 일어납니다. ${clock(lamp.t.home)}보다 조금 늦을 것 같아요.`;
   try { if (navigator.share) await navigator.share({ text }); else { await navigator.clipboard.writeText(text); $('tell').textContent = '글을 복사했습니다' } } catch (e) { if (e.name !== 'AbortError') prompt('이 글을 복사하세요', text) }
 };
 document.addEventListener('visibilitychange', awake);
-addEventListener('hashchange', () => { if (!/^#(zero|wide|fresh|lampday)$/.test(location.hash)) show() });
+addEventListener('hashchange', () => { if (!/^#(zero|wide|fresh|lampday)$/.test(location.hash)) { alt = 0; show() } });
+$('names').onclick = e => { if (e.target.closest('a')) scrollTo({ top: 0 }) };
 
 (async () => {
   // 점심 영업을 11시 반에 시작하는 식당이 많아 그 전이나 밤에 열면 11시 반에 나서는 것으로 둔다
   const now = nowMin(), old = store.get('ret'); live = now >= 690 && now < 1140;
   $('d').value = live ? clock(now) : '11:30';
-  setReturn(live && old && old.day === today() && old.ret - now >= 60 ? old.ret : Math.ceil((mins('d') + 180) / 10) * 10);
+  setReturn(old && old.day === today() && old.ret - mins('d') >= 60 ? old.ret : Math.ceil((mins('d') + 180) / 10) * 10);
   if (store.get('from')) $('o').value = store.get('from');
   // 매주 같은 요일의 약속(학원, 진료)은 지난번 그대로 둔다
   const h = (store.get('habit') || {})[new Date().getDay()];
@@ -329,6 +350,7 @@ addEventListener('hashchange', () => { if (!/^#(zero|wide|fresh|lampday)$/.test(
   const get = (url, opt) => fetch(url, opt).then(r => r.ok ? r.json() : null).catch(() => null);
   const [list, air] = await Promise.all([get(`data.json?${V}`), get('https://api.open-meteo.com/v1/forecast?latitude=37.5665&longitude=126.978&hourly=apparent_temperature,precipitation_probability,precipitation,weather_code&timezone=Asia%2FSeoul&forecast_days=3', { signal: AbortSignal.timeout(2500) })]);
   D = list; sky = air && air.hourly;
+  const t = store.get('trip'); if (D && t && t.k && Date.now() < t.end + 36e5 && !location.hash && !q) { resume(t); late = '' }
   if (D) await show(); else document.documentElement.classList.add('off'), say('동네 목록을 불러오지 못해 예시 동네를 보여 드립니다. 새로 고쳐 주세요.', true);
   document.documentElement.classList.remove('wait'); dawn();
 })();
