@@ -25,3 +25,11 @@ def draw(path, name, sub, lines):
         d.text((125, y), s, font=fit(d, s, 44, 760), fill='#1c2126', anchor='lm')
     d.text((1140, 570), '마실', font=font(52), fill='#0a4a9c', anchor='rm')
     os.makedirs(os.path.dirname(path), exist_ok=True); im.save(path, optimize=True)
+
+def seoul(path, points, w, h):
+    """음식점을 모두 점으로 찍은 서울 바탕. 점이 겹칠수록 밝다."""
+    im = Image.new('L', (w * 2, h * 2)); px = im.load()
+    for x, y in points:
+        x, y = int(x * 2), int(y * 2)
+        if 0 <= x < w * 2 and 0 <= y < h * 2: px[x, y] = min(150, px[x, y] + 38)
+    Image.merge('RGB', [im.point(lambda v, a=a, b=b: int(a + (b - a) * v / 255)) for a, b in ((42, 200), (47, 210), (52, 220))]).save(path, optimize=True)

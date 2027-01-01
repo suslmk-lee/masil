@@ -19,6 +19,10 @@ AI = {'anthropic/claude-haiku-5.5': 'Claude', 'google/gemini-3.5-flash-lite': 'G
 # 가게를 설명하지 않는 문장: 주소, 평점, 영업 정보, 답변 도구의 안내문
 SKIP = re.compile(r'주소|주차|별점|평점|★|다이닝코드|순위|영업|운영|휴무|변동|\d{1,2}:\d{2}|AI 답변|정확하지 않은|확인이 필요|서울(특별시)? \S+구 |^다만|라는 소개가|\d곳|(로|길) ?\d+[^.]{0,12}있(습니다|어요)')
 
+BOX, MW, MH = (126.76, 37.425, 127.19, 37.705), 390, 320  # 서울 지도의 경위도 범위와 크기
+
+def spot(p): return round((p[0] - BOX[0]) / (BOX[2] - BOX[0]) * MW, 1), round((BOX[3] - p[1]) / (BOX[3] - BOX[1]) * MH, 1)
+
 def walk(m): return max(1, round(m * ROUND / PACE))
 
 def clean(s):
@@ -245,7 +249,7 @@ def main():
             body = f'''<h1 class="sr">{h(t)}</h1>{article(x, week, dots, ask)}<p class="use"><a class="btn" href="../../#{x['gu']}-{quote(x['dong'])}{f'/{i + 1}' if i else ''}">내 출발지에서 귀가 시각 계산</a></p>''' + (f'<section><h2>{h(x["dong"])}의 다른 가게</h2><ul class="alts">{more}</ul></section>' if more else '') + (f'<section><h2>{GU[c["gu"]]}의 다른 동네</h2><p class="list">{others}</p></section>' if others else '')
             pages.append(body)
             write(f'site/{path}{file(i) if i else "index.html"}', page(t, f"{x['a'][0]}에서 내려 {x['food']['name']}에서 밥 먹고 {x['cafe']['name']}에서 커피 마시고 돌아오는 길. 걷는 시간 {sum(minutes(x)[0])}분.", body, '../../', path, file=file(i) if i else ''))
-        data.append(dict(k=f"{c['gu']}-{c['dong']}", p=path, n=c['ais'], v=[dict(a=x['a'][1], b=x['b'][1], m=minutes(x)[1], w=sum(minutes(x)[0])) for x in vs]))
+        data.append(dict(k=f"{c['gu']}-{c['dong']}", p=path, n=c['ais'], g=spot(c['cafe']['xy']), v=[dict(a=x['a'][1], b=x['b'][1], m=minutes(x)[1], w=sum(minutes(x)[0])) for x in vs]))
     for slug, (s, trips) in shops.items():
         p = f'shop/{slug}/'; cat = '카페' if s['cat'] == 'cafes' else '식당'; n = sum(v[0] for v in said[s['cat'], s['id']].values())
         pics.append((f'site/{p}og.png', s['name'], f"{GU[s['gu']]} {s['dong'] or ''} {cat}", [f"AI가 4주 동안 {n}번 꺼낸 {cat}", f"추천한 AI: {', '.join(s['ais'])}"]))
@@ -256,8 +260,11 @@ def main():
     listing = ''.join(f'<p class="list"><b>{GU[g]}</b><span>' + ' '.join(f'<a href="{g}/{quote(c["dong"])}/">{h(c["dong"])}</a>' for c in cs) + '</span></p>' for g, cs in by.items())
     fact = facts(said); title, desc = '마실: 걸어서 다녀올 오늘의 서울 동네', f'출발역과 남는 시간을 넣으면 걸어서 밥 먹고 커피 마시고 올 서울 동네를 하루 한 곳 골라 줍니다. AI 여섯 곳이 추천한 가게로 이은 {len(C)}개 동네.'
     body = f'''<h1>몇 시간 비었을 때 걸어서 다녀올 동네</h1>
-<form id="f"><label><input id="o" list="st" value="시청역" autocomplete="off" aria-label="출발역">에서</label> <label><input id="d" type="time" aria-label="나서는 시각">에 나가</label> <label><select id="b" aria-label="쓸 수 있는 시간"><option value="180">3시간</option><option value="240" selected>4시간</option><option value="300">5시간</option></select> 안에 돌아오기</label><datalist id="st">{opts}</datalist></form>
-<div class="bar"><button type="button" id="loc">지금 있는 곳에서 출발</button><p id="msg" role="status" aria-live="polite"></p></div><script>document.documentElement.classList.add("wait")</script><div id="pick">{article(first, week, dots, ask, '')}</div>
+<div class="top"><form id="f"><label><input id="o" list="st" value="시청역" autocomplete="off" aria-label="출발역">에서</label> <label><input id="d" type="time" aria-label="나서는 시각">에 나가</label> <label for="b"><output id="bt" for="b">3시간</output> 안에 돌아오기</label><datalist id="st">{opts}</datalist></form>
+<button type="button" id="loc">지금 있는 곳에서 출발</button>
+<div id="seoul"><svg id="map" viewBox="0 12 {MW} {MH - 24}" role="img" aria-label="정한 시간 안에 다녀올 수 있는 동네를 켠 서울 지도"><image href="{{seoul}}" width="{MW}" height="{MH}"/><g id="lamps"></g><path id="home" d="M-6-6h12v12h-12z"/><text id="name"></text></svg>
+<div class="dial"><p id="count"></p><input type="range" id="b" min="120" max="300" step="10" value="180" aria-label="쓸 수 있는 시간"><p id="next"></p></div></div>
+<p id="msg" role="status" aria-live="polite"></p></div><script>document.documentElement.classList.add("wait")</script><div id="pick">{article(first, week, dots, ask, '')}</div>
 <p class="act" id="act" hidden><button type="button" id="alt">이 동네 다른 가게</button><button type="button" id="skip">오늘은 여기 말고</button><button type="button" id="done">다녀왔어요</button><button type="button" id="share">보내기</button></p><p id="been" role="status"></p>
 <section><h2>여섯 AI가 입을 모은 식당은 {fact['dining'][1] or '한'} 곳{'입니다' if fact['dining'][1] else '도 없습니다'}</h2><p>‘성수 맛집 추천해 줘’처럼 서울 {len(GU)}개 지역의 맛집과 카페를 AI 여섯 곳에 4주 동안 매주 물은 기록을 셌습니다. 이름이 나온 식당 {fact['dining'][0]:,}곳 가운데 여섯 AI가 모두 꺼낸 곳은 {fact['dining'][1]}곳, 카페는 {fact['cafes'][0]:,}곳 가운데 {fact['cafes'][1]}곳입니다.</p>
 <p>같은 AI도 매주 다르게 답합니다. 한 AI가 꺼낸 가게의 {fact['once']:.0%}는 네 번 중 한 번만 나왔고, 네 번 다 나온 가게는 {fact['all4']:.0%}입니다. 그래서 마실은 되도록 여러 AI가 함께 꺼낸 가게부터 잇습니다.</p>
@@ -265,13 +272,15 @@ def main():
 <section><h2>왜 식당과 카페를 짝지었나</h2><p>AI가 추천한 카페 옆에 추천 식당이 늘 있지는 않습니다. 위치를 찾은 추천 카페 {st['cafes']}곳 가운데 {st['cafes']-st['linked']}곳은 400m 안에 AI가 추천한 식당이 없었습니다. 마실은 둘 다 추천받았고 걸어서 이어지는 곳만 씁니다. AI가 말한 가게 {st['all']:,}곳 중 {st['all']-st['placed']:,}곳은 위치나 업종을 확신할 수 없어 뺐습니다.</p>
 <p class="src"><a href="https://www.genrank.com/ko-kr/c/places-cafes">카페 순위</a> <a href="https://www.genrank.com/ko-kr/c/places-dining">식당 순위</a> <span>{week} 주 측정, 서울 {len(GU)}개 지역</span></p></section>
 <section><h2>동네 {len(C)}곳</h2>{listing}</section>'''
+    og.seoul('site/seoul.png', map(spot, dots), MW, MH)
+    with open('site/seoul.png', 'rb') as f: body = body.replace('{seoul}', 'seoul.png?' + hashlib.md5(f.read()).hexdigest()[:8])
     with ProcessPoolExecutor(4) as pool: list(pool.map(og.draw, *zip(*pics)))
     og.draw('site/og.png', '오늘의 동네', '몇 시간 비었을 때 걸어서 다녀올 서울', ['역에서 내려', '밥 먹고 커피 마시고', '제시간에 돌아오기'])
-    out = json.dumps(dict(week=week, stations={s[0]: s[1] for s in stations}, courses=data), ensure_ascii=False, separators=(',', ':'))
+    out = json.dumps(dict(week=week, box=[*BOX, MW, MH], stations={s[0]: s[1] for s in stations}, courses=data), ensure_ascii=False, separators=(',', ':'))
     write('site/data.json', out)
     # 새 코드가 브라우저에 남은 옛 자료와 섞이지 않게 자료에도 판 번호를 붙인다
     ver = hashlib.md5((out + body + str(pages)).encode()).hexdigest()[:8]
-    write('site/index.html', page(title, desc, body, script=f'<script src="{asset("app.js")}" data-v="{ver}" onerror="document.documentElement.classList.remove(`wait`)"></script>'))
+    write('site/index.html', page(title, desc, body, script=f'<script src="{asset("app.js")}" data-v="{ver}" onerror="document.documentElement.className=`off`"></script>'))
     for f in ('style.css', 'app.js'): shutil.copy(f'web/{f}', f'site/{f}')
     write('site/robots.txt', 'User-agent: *\nAllow: /\n' + (f'Sitemap: {SITE_URL}/sitemap.xml\n' if SITE_URL else ''))
     if SITE_URL: write('site/sitemap.xml', '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + ''.join(f'<url><loc>{SITE_URL}/{quote(p)}</loc><lastmod>{week}</lastmod></url>' for p in [''] + [d['p'] for d in data] + [f'shop/{s}/' for s in shops]) + '</urlset>')
