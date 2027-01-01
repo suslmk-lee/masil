@@ -216,7 +216,7 @@ def main():
     title, desc = '마실: 걸어서 다녀올 오늘의 서울 동네', f'출발역과 남는 시간을 넣으면 걸어서 밥 먹고 커피 마시고 올 서울 동네를 하루 한 곳 골라 줍니다. AI 여섯 곳이 추천한 가게로 이은 {len(C)}개 동네.'
     body = f'''<h1>몇 시간 비었을 때 걸어서 다녀올 동네</h1>
 <form id="f"><label><input id="o" list="st" value="시청역" autocomplete="off" aria-label="출발역">에서</label> <label><input id="d" type="time" aria-label="나서는 시각">에 나가</label> <label><select id="b" aria-label="쓸 수 있는 시간"><option value="180">3시간</option><option value="240" selected>4시간</option><option value="300">5시간</option></select> 안에 돌아오기</label><datalist id="st">{opts}</datalist></form>
-<div class="bar"><button type="button" id="loc">지금 있는 곳에서 출발</button><p id="msg" role="status" aria-live="polite"></p></div><div id="pick">{article(first, week, dots)}</div>
+<div class="bar"><button type="button" id="loc">지금 있는 곳에서 출발</button><p id="msg" role="status" aria-live="polite"></p></div><script>document.documentElement.classList.add("wait")</script><div id="pick">{article(first, week, dots)}</div>
 <p class="act" id="act" hidden><button type="button" id="alt">이 동네 다른 가게</button><button type="button" id="skip">오늘은 여기 말고</button><button type="button" id="done">다녀왔어요</button><button type="button" id="share">보내기</button></p><p id="been" role="status"></p>
 <section><h2>왜 식당과 카페를 짝지었나</h2><p>AI에게 카페를 물으면 구 전체에서 여기저기 골라 줍니다. 위치를 찾은 추천 카페 {st['cafes']}곳 가운데 {st['cafes']-st['linked']}곳은 400m 안에 AI가 추천한 식당이 없었습니다. 마실은 둘 다 추천받았고 걸어서 이어지는 곳만 씁니다. AI가 말한 가게 {st['all']:,}곳 중 {st['all']-st['placed']:,}곳은 위치나 업종을 확신할 수 없어 뺐습니다.</p>
 <p class="src"><a href="https://www.genrank.com/ko-kr/c/places-cafes">카페 순위</a> <a href="https://www.genrank.com/ko-kr/c/places-dining">식당 순위</a> <span>{week} 주 측정, 서울 {len(GU)}개 구</span></p></section>
@@ -227,7 +227,7 @@ def main():
     write('site/data.json', out)
     # 새 코드가 브라우저에 남은 옛 자료와 섞이지 않게 자료에도 판 번호를 붙인다
     ver = hashlib.md5((out + body + str(pages)).encode()).hexdigest()[:8]
-    write('site/index.html', page(title, desc, body, script=f'<script src="{asset("app.js")}" data-v="{ver}"></script>'))
+    write('site/index.html', page(title, desc, body, script=f'<script src="{asset("app.js")}" data-v="{ver}" onerror="document.documentElement.classList.remove(`wait`)"></script>'))
     for f in ('style.css', 'app.js'): shutil.copy(f'web/{f}', f'site/{f}')
     write('site/robots.txt', 'User-agent: *\nAllow: /\n' + (f'Sitemap: {SITE_URL}/sitemap.xml\n' if SITE_URL else ''))
     if SITE_URL: write('site/sitemap.xml', '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + ''.join(f'<url><loc>{SITE_URL}/{quote(p)}</loc><lastmod>{week}</lastmod></url>' for p in [''] + [d['p'] for d in data]) + '</urlset>')

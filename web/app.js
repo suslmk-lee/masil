@@ -96,12 +96,14 @@ addEventListener('hashchange', show);
 
 (async () => {
   const now = new Date(), h = now.getHours();
-  $('d').value = h >= 10 && h < 19 ? clock(h * 60 + now.getMinutes()) : '11:00';
+  $('d').value = h >= 11 && h < 19 ? clock(h * 60 + now.getMinutes()) : '11:00';
   if (store.get('from')) $('o').value = store.get('from');
   if (store.get('budget')) $('b').value = store.get('budget');
-  const slow = setTimeout(() => say('동네 목록을 불러오는 중입니다.'), 1500);
-  try { const r = await fetch(`data.json?${V}`); if (!r.ok) throw 0; D = await r.json() } catch { return say('동네 목록을 불러오지 못해 예시 동네를 보여 드립니다. 새로 고쳐 주세요.', true) } finally { clearTimeout(slow) }
-  // 날씨는 있으면 쓰고, 늦거나 안 오면 없이 고른다
-  try { const r = await fetch('https://api.open-meteo.com/v1/forecast?latitude=37.5665&longitude=126.978&hourly=apparent_temperature,precipitation_probability,precipitation,weather_code&timezone=Asia%2FSeoul&forecast_days=3', { signal: AbortSignal.timeout(2500) }); if (r.ok) sky = (await r.json()).hourly } catch {}
-  show();
+  // 날씨는 있으면 쓰고, 늦거나 안 오면 없이 고른다. 정해지기 전에는 예시 동네를 가려 둔다
+  say('오늘 날씨를 보고 동네를 고르는 중입니다.');
+  const get = (url, opt) => fetch(url, opt).then(r => r.ok ? r.json() : null).catch(() => null);
+  const [list, air] = await Promise.all([get(`data.json?${V}`), get('https://api.open-meteo.com/v1/forecast?latitude=37.5665&longitude=126.978&hourly=apparent_temperature,precipitation_probability,precipitation,weather_code&timezone=Asia%2FSeoul&forecast_days=3', { signal: AbortSignal.timeout(2500) })]);
+  D = list; sky = air && air.hourly;
+  if (D) await show(); else say('동네 목록을 불러오지 못해 예시 동네를 보여 드립니다. 새로 고쳐 주세요.', true);
+  document.documentElement.classList.remove('wait');
 })();
