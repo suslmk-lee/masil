@@ -264,12 +264,12 @@ def shop_page(s, ask, said, week, trips):
 
 def og_name(file): return f"og{'-' + file[:-5] if file else ''}.png"
 
-def page(title, desc, body, up='', path='', script='', file=''):
+def page(title, desc, body, up='', path='', script='', file='', head=''):
     # 공유 그림은 절대 주소여야 해서 SITE_URL 이 있을 때만 단다
     canon = f'<link rel="canonical" href="{SITE_URL}/{quote(path)}{file}"><meta property="og:url" content="{SITE_URL}/{quote(path)}{file}"><meta property="og:image" content="{SITE_URL}/{quote(path)}{og_name(file)}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">' if SITE_URL else ''
     return f'''<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{h(title)}</title><meta name="description" content="{h(desc)}"><meta property="og:title" content="{h(title)}"><meta property="og:description" content="{h(desc)}"><meta property="og:type" content="website">{canon}
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M1 3h10l4 5-4 5H1z' fill='%230a4a9c'/%3E%3C/svg%3E"><link rel="stylesheet" href="{up}{asset("style.css")}"></head><body>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M1 3h10l4 5-4 5H1z' fill='%230a4a9c'/%3E%3C/svg%3E"><link rel="stylesheet" href="{up}{asset("style.css")}">{head}</head><body>
 <header><a href="{up or './'}">마실</a></header><main>{body}</main>
 <footer><p><b>출처: <a href="https://www.genrank.com/ko-kr">GenRank.com</a></b>. AI가 답변에서 이름을 꺼낸 가게이며, 맛이나 품질의 순위가 아닙니다.</p>
 <p>가게 위치는 소상공인시장진흥공단 상가정보(2026년 9월), 역 위치와 지하철 시간은 서울교통공사와 국가철도공단 자료로 계산한 것이며 배차와 혼잡에 따라 달라집니다. 걷는 시간은 직선거리의 1.3배를 시속 4km로 어림했습니다. 그 뒤 문을 닫거나 옮긴 가게가 있을 수 있으니 나서기 전에 확인하세요. 날씨는 <a href="https://open-meteo.com/">Open-Meteo</a>의 서울시청 기준 예보입니다.</p></footer>{script}</body></html>'''
@@ -378,7 +378,7 @@ def main():
     write('site/data.json', out)
     # 새 코드가 브라우저에 남은 옛 자료와 섞이지 않게 자료에도 판 번호를 붙인다
     ver = hashlib.md5((out + body + str(pages)).encode()).hexdigest()[:8]
-    write('site/index.html', page(title, desc, body, script=f'<script src="{asset("app.js")}" data-v="{ver}" onerror="document.documentElement.className=`off`"></script>'))
+    write('site/index.html', page(title, desc, body, head='<link rel="preconnect" href="https://api.open-meteo.com" crossorigin>', script=f'<script src="{asset("app.js")}" data-v="{ver}" onerror="document.documentElement.className=`off`"></script>'))
     for f in ('style.css', 'app.js'): shutil.copy(f'web/{f}', f'site/{f}')
     write('site/robots.txt', 'User-agent: *\nAllow: /\n' + (f'Sitemap: {SITE_URL}/sitemap.xml\n' if SITE_URL else ''))
     if SITE_URL: write('site/sitemap.xml', '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + ''.join(f'<url><loc>{SITE_URL}/{quote(p)}</loc><lastmod>{week}</lastmod></url>' for p in [''] + [d['p'] for d in data] + [f'shop/{s}/' for s in shops] + [f'from/{n}/' for n in rank] + [p for p, _ in asks]) + '</urlset>')

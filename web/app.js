@@ -429,8 +429,9 @@ $('names').onclick = e => { if (e.target.closest('a')) scrollTo({ top: 0 }) };
   // 날씨는 있으면 쓰고, 늦거나 안 오면 없이 고른다. 정해지기 전에는 예시 동네를 가려 둔다
   say('오늘 날씨를 보고 동네를 고르는 중입니다.');
   const get = (url, opt) => fetch(url, opt).then(r => r.ok ? r.json() : null).catch(() => null);
-  const [list, air] = await Promise.all([get(`data.json?${V}`), get('https://api.open-meteo.com/v1/forecast?latitude=37.5665&longitude=126.978&hourly=apparent_temperature,precipitation_probability,precipitation,weather_code&timezone=Asia%2FSeoul&forecast_days=3', { signal: AbortSignal.timeout(1500) })]);
-  D = list; sky = air && air.hourly;
+  const kept = store.get('sky'); // 한 시간 안에 받은 날씨는 다시 기다리지 않는다
+  const [list, air] = await Promise.all([get(`data.json?${V}`), kept && Math.abs(Date.now() - kept.at) < 36e5 ? { kept, hourly: kept.hourly } : get('https://api.open-meteo.com/v1/forecast?latitude=37.5665&longitude=126.978&hourly=apparent_temperature,precipitation_probability,precipitation,weather_code&timezone=Asia%2FSeoul&forecast_days=3', { signal: AbortSignal.timeout(2500) })]);
+  D = list; sky = air && air.hourly; if (air && !air.kept) store.set('sky', { at: Date.now(), hourly: sky });
   if (D && trip()) { late = q || D.courses.some(c => c.k === unhash().split('/')[0]) ? '마실 중이라 다른 동네는 열지 않았습니다. ' : ''; resume(trip()) }
   if (D && touched && origin()) store.set('from', $('o').value.trim());
   if (D && picked && !trip()) keep();
