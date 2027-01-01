@@ -303,7 +303,7 @@ function dark() { if (!lamp) return; clearInterval(lamp.timer); clearInterval(la
 // 카페에서 다시 열었을 때 이어서 켤 수 있게 남겨 둔 마실
 function going() {
   const t = store.get('trip'), now = Date.now(), on = t && now < t.end + 36e5, past = !on && !ended && went(), [yes, no] = $('trip').querySelectorAll('button'); $('trip').hidden = !on && !past; yes.textContent = past ? '다녀왔어요' : '등불 켜기'; no.textContent = past ? '아니요' : '그만두기';
-  if (past) $('trip').firstElementChild.innerHTML = `<b>${past.name}</b>에 다녀오셨나요?`; document.documentElement.classList.toggle('going', !!trip()); $('o').disabled = $('d').disabled = !!trip(); if (!on) return;
+  if (past) $('trip').firstElementChild.innerHTML = `<b>${past.name}</b> 다녀왔나요?`; document.documentElement.classList.toggle('going', !!trip()); $('o').disabled = $('d').disabled = !!trip(); if (!on) return;
   const html = `<b>${t.name}</b> 마실 중. ${now < t.end ? `${clock(new Date(t.end).getHours() * 60 + new Date(t.end).getMinutes())}에 일어나기` : '일어날 시각이 지났습니다. 지금 돌아가야 합니다.'}`;
   if ($('trip').firstElementChild.innerHTML !== html) $('trip').firstElementChild.innerHTML = html;
 }

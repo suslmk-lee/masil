@@ -103,7 +103,7 @@ table { width: 100%; border-collapse: collapse; margin: 0 0 12px; font-size: 15p
 #names { margin: 20px 0 0 } #names summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 700; color: var(--road); text-decoration: underline; text-underline-offset: 4px } #names p { display: flex; flex-wrap: wrap; gap: 0 18px; margin: 4px 0 0 } #names a { min-height: 44px; display: inline-flex; align-items: center; gap: 6px } #names span { color: var(--mute); font-size: 15px }
 #pin { fill: var(--line); stroke: #fff; stroke-width: 3; opacity: 0 } #pin.on { opacity: 1 }
 /* 마실 중에는 지도를 접고 등불과 일정을 먼저 보여 준다 */
-.going #seoul, .going .bar, .going h1:first-of-type, .going #trip .btn { display: none } .going #trip { display: flex; justify-content: space-between; align-items: center; gap: 12px } .going #trip .ln { margin: 0; white-space: nowrap; min-height: 44px }
+.going #seoul, .going .bar, .going h1:first-of-type, .going #trip .btn { display: none } #trip:not([hidden]) { display: flex; align-items: center; gap: 12px } #trip span { flex: 1 } #trip button { margin: 0; white-space: nowrap; min-height: 44px }
 @media (max-width: 559px) { .plate p { font-size: 16px; gap: 0 8px } .trip strong { font-size: 18px } }
 @media (min-width: 860px) { .going .top { grid-template-columns: 1fr; margin-bottom: 24px } .going .top form { font-size: 30px; line-height: 1.65 } }
 form input:disabled { color: var(--ink); -webkit-text-fill-color: var(--ink); opacity: 1; background-image: none; border-color: transparent; padding-right: 0 }
