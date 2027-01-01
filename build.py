@@ -347,7 +347,7 @@ def main():
     fact = facts(said); title, desc = '마실: 돌아올 시각까지 걸어서 다녀올 서울 동네', f'데리러 갈 시각, 기차 시각처럼 돌아올 시각을 정하면 그때까지 밥 먹고 커피 마시고 올 수 있는 서울 동네만 켜집니다. AI 여섯 곳이 추천한 가게로 이은 {len(C)}개 동네.'
     # 하루 처음 열 때만: 지도 위 노란 등불이 묻고, 시각을 고르면 줄어들어 지도 속 오늘의 동네가 된다
     body = f'''<script>document.documentElement.classList.add("wait");try{{const d=new Date().toDateString();if(!location.hash&&!location.search.includes("from=")&&localStorage.getItem("dawn")!==d){{localStorage.setItem("dawn",d);document.documentElement.classList.add("intro")}}}}catch{{}}</script>
-<div id="dawn" role="group" aria-labelledby="askt"><p><b id="askt">몇 시까지 돌아와야 하나요?</b><span>AI가 추천한 서울 밥집과 카페로 다녀옵니다</span></p><p id="picks"></p></div><i id="glow"></i>
+<div id="dawn" role="group" aria-labelledby="askt"><p><b id="askt">몇 시까지 돌아와야 하나요?</b><span>AI가 추천한 밥집과 카페. 일어날 때 등불이 꺼집니다</span><span id="askfrom"></span></p><p id="picks"></p></div><i id="glow"></i>
 <h1>데리러 갈 시각, 기차 시각까지 다녀올 동네</h1>
 <p id="trip" hidden><span></span> <button type="button" class="btn">등불 켜기</button> <button type="button" class="ln">그만두기</button></p>
 <dialog id="lamp" aria-label="탁자 등불" tabindex="-1"><i class="disc"></i><p class="lt" role="status"></p><p class="steps" aria-hidden="true">{'<i></i>' * 10}</p><p class="warn" id="warn"></p><p class="lb"><a class="btn" id="walk">역까지 걷는 길</a><button type="button" id="tell">늦는다고 보내기</button><button type="button" id="off">끄기</button></p></dialog>

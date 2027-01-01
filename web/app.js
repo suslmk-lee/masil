@@ -184,7 +184,7 @@ async function show() {
   } catch { if (mine === turn) { ready(); seat(true); $('pick').hidden = true; say('동네 정보를 불러오지 못했습니다. 연결을 확인하고 다시 열어 주세요.', true) } return } finally { clearTimeout(slow) }
   $('pick').querySelector('.plate').after(act);
   shown = Object.assign(p, { forced, tomorrow, air, chosen: p === ways[first] }); seat(); act.hidden = false; lights(); paint();
-  $('done').hidden = !on && !(store.get('been') || []).includes(p.c.k); $('done').textContent = !on && (store.get('been') || []).includes(p.c.k) ? '다녀온 표시 지우기' : '다녀왔어요';
+  $('done').hidden = on ? Date.now() < on.go : !(store.get('been') || []).includes(p.c.k); $('done').textContent = !on && (store.get('been') || []).includes(p.c.k) ? '다녀온 표시 지우기' : '다녀왔어요';
   $('alt').hidden = !!on || ways.length < 2; $('alt').textContent = `이 동네 다른 가게 ${alt % ways.length + 1}/${ways.length}`;
   $('bell').onclick = () => remind(p); $('quick').hidden = p.tomorrow; $('leave').hidden = !!on || p.tomorrow; $('light').hidden = !on && !p.tomorrow; $('skip').hidden = !!on; $('meal').hidden = !!on;
   // 단추 묶음을 옮기면 초점이 풀리므로 누르던 단추로 돌려놓는다
@@ -312,7 +312,7 @@ function dark() { if (!lamp) return; clearInterval(lamp.timer); clearInterval(la
 function going() {
   const t = store.get('trip'), now = Date.now(), on = t && now < t.end + 36e5, past = !on && !ended && went(), [yes, no] = $('trip').querySelectorAll('button'); $('trip').hidden = !on && !past; yes.textContent = past ? '다녀왔어요' : '등불 켜기'; no.textContent = past ? '아니요' : '그만두기';
   if (past) $('trip').firstElementChild.innerHTML = `<b>${past.name}</b> 다녀왔나요?`; document.documentElement.classList.toggle('going', !!trip() || !!ended); $('o').disabled = $('d').disabled = !!trip(); if (!on) return;
-  const html = `<b>${t.name}</b> 마실 중. ${now < t.end ? `${clock(new Date(t.end).getHours() * 60 + new Date(t.end).getMinutes())}에 일어나기` : '일어날 시각이 지났습니다. 지금 돌아가야 합니다.'}`;
+  const at = m => clock(new Date(m).getHours() * 60 + new Date(m).getMinutes()), html = `<b>${t.name}</b> ${now < t.go ? `${at(t.go)}에 나섭니다.` : `마실 중. ${now < t.end ? `${at(t.end)}에 일어나기` : '일어날 시각이 지났습니다. 지금 돌아가야 합니다.'}`}`;
   if ($('trip').firstElementChild.innerHTML !== html) $('trip').firstElementChild.innerHTML = html;
 }
 
@@ -320,9 +320,11 @@ function going() {
 // 다 고르면 줄어들어 지도 속 오늘의 동네 점이 된다
 let picked = false, touched = false;
 const ask = list => $('picks').innerHTML = list.map(([v, t]) => `<button type="button" value="${v}">${t}</button>`).join('');
+const nextDay = () => !live && mins('d') < nowMin() - 5;
 function dawn() {
   const from = mins('d'), times = [...new Set([120, 180, 240].map(m => Math.ceil((from + m) / 10) * 10 % 1440))]; if (!times.includes(ret) && left() >= 60) times[1] = ret;
-  ask(times.sort((a, b) => (a - from + 1440) % 1440 - (b - from + 1440) % 1440).map(m => [m, clock(m)]));
+  ask([...times.sort((a, b) => (a - from + 1440) % 1440 - (b - from + 1440) % 1440).map(m => [m, clock(m)]), ['own', '직접']]);
+  $('askfrom').textContent = `${$('o').value}에서 ${nextDay() ? '내일 ' : ''}${clock(from)}에 나설 때`;
 }
 const asked = () => document.documentElement.classList.remove('intro');
 // 직접 고치거나 나서면 물음은 할 일을 마쳤다
@@ -331,9 +333,10 @@ $('picks').onclick = async e => {
   const v = e.target.value, box = $('dawn').getBoundingClientRect(), glow = $('glow'); if (!v) return;
   if (v === 'here') return $('loc').onclick();
   if (v === 'other') { asked(); return $('o').focus() }
+  if (v === 'own') { asked(); $('r').focus(); try { $('r').showPicker() } catch {} return }
   const more = v !== 'same' && !here && !store.get('from');
   if (v === 'same') store.set('from', $('o').value.trim()); else { picked = true; late = ''; setReturn(+v) }
-  if (more) { $('askt').textContent = '어디서 나서나요?'; ask([['here', '지금 여기'], ['same', $('o').value], ['other', '다른 역']]); $('picks').firstElementChild.focus({ preventScroll: true }) } else asked();
+  if (more) { $('askt').textContent = '어디서 나서나요?'; $('askfrom').textContent = `${clock(ret)}까지 돌아올 때`; ask(nextDay() ? [['same', $('o').value], ['other', '다른 역'], ['here', '지금 여기']] : [['here', '지금 여기'], ['same', $('o').value], ['other', '다른 역']]); $('picks').firstElementChild.focus({ preventScroll: true }) } else asked();
   if (!D) return;
   if (v !== 'same') { keep(); cur = null; await show() }
   if (!shown || more) return;
@@ -426,7 +429,7 @@ $('names').onclick = e => { if (e.target.closest('a')) scrollTo({ top: 0 }) };
   // 날씨는 있으면 쓰고, 늦거나 안 오면 없이 고른다. 정해지기 전에는 예시 동네를 가려 둔다
   say('오늘 날씨를 보고 동네를 고르는 중입니다.');
   const get = (url, opt) => fetch(url, opt).then(r => r.ok ? r.json() : null).catch(() => null);
-  const [list, air] = await Promise.all([get(`data.json?${V}`), get('https://api.open-meteo.com/v1/forecast?latitude=37.5665&longitude=126.978&hourly=apparent_temperature,precipitation_probability,precipitation,weather_code&timezone=Asia%2FSeoul&forecast_days=3', { signal: AbortSignal.timeout(2500) })]);
+  const [list, air] = await Promise.all([get(`data.json?${V}`), get('https://api.open-meteo.com/v1/forecast?latitude=37.5665&longitude=126.978&hourly=apparent_temperature,precipitation_probability,precipitation,weather_code&timezone=Asia%2FSeoul&forecast_days=3', { signal: AbortSignal.timeout(1500) })]);
   D = list; sky = air && air.hourly;
   if (D && trip()) { late = q || D.courses.some(c => c.k === unhash().split('/')[0]) ? '마실 중이라 다른 동네는 열지 않았습니다. ' : ''; resume(trip()) }
   if (D && touched && origin()) store.set('from', $('o').value.trim());
