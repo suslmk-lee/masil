@@ -1,5 +1,5 @@
 """GenRank.com 에서 서울 25개 구의 카페 · 식당 추천을 받아 data/ 에 저장한다. 이번 주 것이 있으면 다시 받지 않는다."""
-import datetime as dt, json, os, time, urllib.error, urllib.request
+import datetime as dt, http.client, json, os, time, urllib.error, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 API = 'https://www.genrank.com/api/v2/'
@@ -20,8 +20,9 @@ def get(path):
             if e.code not in (429, 503): raise
             reset = float(e.headers.get('x-ratelimit-reset') or 0) - time.time()
             time.sleep(min(max(reset, 5), 65))
-        except OSError: time.sleep(5)  # 연결이 끊기거나 늦을 때
-    raise SystemExit('GenRank API 에서 받지 못했습니다. 연결과 한도를 확인하세요: ' + path)
+            why = e
+        except (OSError, http.client.IncompleteRead) as e: why = e; time.sleep(5)  # 연결이 끊기거나 늦을 때
+    raise SystemExit(f'GenRank API 에서 받지 못했습니다. 연결과 한도를 확인하세요: {path} ({why})')
 
 def week():
     """이번 주 일요일(KST). GenRank 한국 지수의 주 시작일."""
