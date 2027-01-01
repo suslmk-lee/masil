@@ -103,3 +103,4 @@ table { width: 100%; border-collapse: collapse; margin: 0 0 12px; font-size: 15p
 .going #seoul, .going .bar, .going h1:first-of-type, .going #trip .btn { display: none } .going #trip { display: flex; justify-content: space-between; align-items: center; gap: 12px } .going #trip .ln { margin: 0; white-space: nowrap; min-height: 44px }
 @media (max-width: 559px) { .plate p { font-size: 16px; gap: 0 8px } .trip strong { font-size: 18px } }
 @media (min-width: 860px) { .going .top { grid-template-columns: 1fr; margin-bottom: 24px } .going .top form { font-size: 30px; line-height: 1.65 } }
+form input:disabled { color: var(--ink); -webkit-text-fill-color: var(--ink); opacity: 1; background-image: none; border-color: transparent; padding-right: 0 }
