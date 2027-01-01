@@ -94,7 +94,7 @@ function setReturn(m) { ret = (m + 1440) % 1440; $('r').value = clock(ret); }
 function lights() {
   const from = origin(), budget = left(), been = store.get('been') || [];
   [...$('meal').children].forEach((b, i) => b.setAttribute('aria-pressed', coffee === !!i));
-  $('b').value = budget; $('b').setAttribute('aria-valuetext', `${clock(ret)}까지 ${hours(budget)}`); $('now').hidden = live || !!trip();
+  $('b').value = budget; $('b').style.setProperty('--p', ($('b').value - 60) / 300); $('b').setAttribute('aria-valuetext', `${clock(ret)}까지 ${hours(budget)}`); $('now').hidden = live || !!trip();
   if (!from) return;
   const need = D.courses.map(c => been.includes(c.k) ? Infinity : Math.min(...plans(c, from).map(p => p.total))), on = need.map(n => n <= budget), count = on.filter(Boolean).length;
   const last = need.reduce((a, n, i) => on[i] && (a < 0 || n > need[a]) ? i : a, -1);
