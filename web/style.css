@@ -42,7 +42,7 @@ li i { grid-column: 2; width: 20px; height: 20px; margin: 5px; background: #fff;
 .go > div, .walk > div { line-height: 30px; color: var(--mute) } .go strong { color: var(--ink) } .walk { padding-bottom: 20px }
 .stop { padding-bottom: 26px } .ad { color: var(--mute); font-size: 1rem; margin: 4px 0 0 }
 blockquote { margin: 12px 0 14px; font-size: 1.125rem; line-height: 1.65 } cite { display: block; font-style: normal; font-size: .9375rem; color: var(--mute); margin-top: 2px }
-.src { font-size: .9375rem; color: var(--mute); margin: 10px 0 0 } .src a { margin-right: 10px; display: inline-block; padding: 3px 0 } .src span { white-space: nowrap }
+.src { font-size: .9375rem; color: var(--mute); margin: 10px 0 0 } .src a { margin-right: 10px; display: inline-block; padding: 3px 0 } .src span { display: inline-block }
 
 .use { margin: 24px 0 0 } #been:empty { display: none } #been { margin-top: 14px; font-weight: 700 }
 section { margin-top: 60px; max-width: 720px }
@@ -115,5 +115,5 @@ summary { cursor: pointer; min-height: 44px; display: flex; align-items: center;
 section:has(> details:only-child) + section:has(> details:only-child) { margin-top: 8px }
 @media (max-width: 859px) { .top #msg:not(:empty) { margin: 2px 0 12px } }
 /* 글자를 크게 키워도 겹치거나 옆으로 넘치지 않게 */
-@media (max-width: 559px) { .bar button { font-size: min(1.0625rem, 4.8vw) } .src span { white-space: normal } }
+@media (max-width: 559px) { .bar button { font-size: min(1.0625rem, 4.8vw) } }
 @media (max-width: 559px) { li time { white-space: nowrap; font-size: min(1.125rem, 18px) } }
