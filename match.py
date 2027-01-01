@@ -77,7 +77,8 @@ def shops(cat, gu):
 def located(r):
     """좌표를 믿을 수 있으면 돌려준다. 이름과 주소가 150m 넘게 어긋나면 버린다."""
     if r['gap'] is not None and r['gap'] > 150 and r['kind'] == 'exact1': return None
-    return r['axy'] or (r['xy'] if r['kind'] == 'exact1' else None)
+    # 이름이 한 곳에만 있으면 그 자리를 쓴다. 답변의 주소는 표의 옆 가게 것일 수 있다
+    return r['xy'] if r['kind'] == 'exact1' else r['axy']
 
 def all_rows(gus=None):
     rows = []

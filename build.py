@@ -5,7 +5,7 @@ from concurrent.futures import ProcessPoolExecutor
 from html import escape as h
 from urllib.parse import quote
 import og
-from match import GU, all_rows, dist, located, norm
+from match import GU, all_rows, dist, located, norm, variants as forms
 from subway import reach
 
 SITE_URL = os.environ.get('SITE_URL', '').rstrip('/')
@@ -22,12 +22,12 @@ AI = {'anthropic/claude-haiku-5.5': 'Claude', 'google/gemini-3.5-flash-lite': 'G
 SKIP = re.compile(r'주소|주차|별점|평점|★|다이닝코드|순위|영업|운영|휴무|변동|\d{1,2}:\d{2}|AI 답변|정확하지 않은|확인이 필요|서울(특별시)? \S+구 |^다만|라는 소개가|\d곳|(로|길) ?\d+[^.]{0,12}있(습니다|어요)')
 
 # 가게마다 카카오맵에서 찾아 확인한 것(2027-01-01). 그 주소에 없거나, 설명이 다른 가게 것이거나, 같은 가게가 두 번 잡힌 곳은 뺀다
-DROP = {'본 투 비 블루', '원조수구레 (마곡/발산 인근)', '경복식당', '빵의시간 목동본점', '성수완당', '윤공', '쭉삼이', '쿠키날', '크래버대게나라 잠실점', '파스타브로 수유본점', '남영동양문 오목교점',
+DROP = {'맨홀커피 (당산역 근처)', '본 투 비 블루', '원조수구레 (마곡/발산 인근)', '경복식당', '빵의시간 목동본점', '성수완당', '윤공', '쭉삼이', '쿠키날', '크래버대게나라 잠실점', '파스타브로 수유본점', '남영동양문 오목교점',
         '동신명가', '무식당 성수본점', '샤브온당 수유역점', '석암생소금구이 종로익선점', '초이다이닝 익선점', '파브리키친', '오봉집 상봉점', '이지브루잉커피', '테라로사 길동점', '할리스 공덕 경의선숲길점', '그라운드8', '시샘달 아뜰리에', '겟뎃샷', '애월빵공장 가산점'}
 # 이름 그대로는 지도에서 찾지 못하는 곳의 검색어
 FIND = {'라온정 한상 샤브칼국수 올림픽공원 둔촌본점': '라온정', '샤브보트R 신촌점': '샤브보트 신촌', 'ZIZEL Bakery Cafe & Lounge': '지젤베이커리', '내음성': '내음성 카페', '스타벅스 청량리역사점': '스타벅스 청량리역사점'}
 # 뜻이 통하지 않거나 사실과 다른 문장
-ODD = re.compile(r'나진상가|\(\?\)|한식 대신 기념일|분류되어 있|커피 대신 스톤|다른 후보를|이벤트 중이라|시즌 종료|클리앙')
+ODD = re.compile(r'나진상가|\(\?\)|한식 대신 기념일|분류되어 있|커피 대신 스톤|다른 후보를|이벤트 중이라|시즌 종료|클리앙|맛집들입니다|등도 목록에')
 
 BOX, MW, MH = (126.76, 37.425, 127.19, 37.705), 390, 320  # 서울 지도의 경위도 범위와 크기
 
@@ -66,7 +66,7 @@ def excerpt(text, name, others=()):
         found = re.sub(r'^(?!대표)[^:.]{2,12}:\s+', '', found)
         said = [s for s in re.split(r'(?<=[.!?])\s+', found) if not SKIP.search(s)]
         own = [s for s in said if not ODD.search(s) and not any(o in norm(s) for o in others)]; out = ''
-        for s in own if len(' '.join(own)) >= 18 else said:
+        for s in own if len(' '.join(own)) >= 18 else [s for s in said if not ODD.search(s)]:
             if len(out) + len(s) > 110: break
             out = (out + ' ' + s).strip()
         if len(out) >= 18 and re.search(r'[가-힣][.!?]?$', out): return out
@@ -175,14 +175,14 @@ def gr(kind, s): return 'https://www.genrank.com/ko-kr/' + {'e': f'e/{quote(s["s
 
 def answers():
     """질문 문장과, 가게마다 지난 4주(AI마다 4번) 동안 이름이 나온 횟수."""
-    ask, said = {}, defaultdict(dict)
+    ask, said, where = {}, defaultdict(dict), {}
     for g in GU:
         for cat in ('cafes', 'dining'):
             with open(f'data/r-{cat}-{g}.json', encoding='utf8') as f: d = json.load(f)
-            ask[cat, g] = d['question']['text']
+            ask[cat, g] = d['question']['text']; where.update({(cat, e['id']): (g, e['name']) for e in d['entities']})
             for x in d['cells_4w']['cells']:
                 if x['mentions']: said[cat, x['entity_id']][AI.get(x['model_id'], x['model_id'])] = (x['mentions'], x['trials'])
-    return ask, said
+    return ask, said, where
 
 def facts(said):
     """이름이 나온 가게 수와 그중 여섯 AI가 모두 꺼낸 수, 한 AI가 네 번 중 한 번만 / 네 번 다 꺼낸 비율."""
@@ -193,7 +193,7 @@ def facts(said):
 def spoken():
     """이번 주 답에서 줄, 영업시간, 돌아오는 시간을 말한 답을 센다. 질문별 표에도 쓴다."""
     near = re.compile(r'역\s?(\d+번\s?출구)?에서\s?(도보\s?(로\s?)?|걸어서\s?)?(약\s?)?\d+(~\d+)?\s?분'); walked = 0
-    say = {'줄이나 대기': r'웨이팅|(?<!기차 )대기(?!업|\s?공간)|줄\s?(을 서|서|이 길|이 긴)', '영업 여부나 시간': r'영업(?!해 온)|휴무|24\s?시간|운영\s?시간|쉬는\s?시간|브레이크\s?타임|시까지\s?운영|(?<!점심시간\()(?<!\d)\d{1,2}:\d{2}\s?[~–-]\s?\d', '돌아오는 시간': r'돌아오|돌아가|귀가|막차|왕복'}
+    say = {'줄이나 대기': r'웨이팅|(?<!기차 )대기(?!업|\s?공간)|줄\s?(을 서|서|이 길|이 긴)', '영업 여부나 시간': r'영업(?!해 온)|휴무|24\s?시간|운영\s?시간|쉬는\s?시간|브레이크\s?타임|까지\s?운영|부터\s?문을\s?여|(?<!점심시간\()(?<!\d)\d{1,2}:\d{2}\s?[~–-]\s?\d', '돌아오는 시간': r'돌아오|돌아가|귀가|막차|왕복'}
     out = {}
     for g in GU:
         for cat in ('cafes', 'dining'):
@@ -288,7 +288,7 @@ def main():
     say, heard, near = spoken()
     og.font(10)  # 글꼴이 없으면 site/ 를 지우기 전에 멈춘다
     stations = [(r['역'], (float(r['경도']), float(r['위도']))) for r in csv.DictReader(open('stations.csv', encoding='utf8'))]
-    C, dots, st = courses(all_rows(), stations); ask, said = answers()
+    found = all_rows(); C, dots, st = courses(found, stations); ask, said, whose = answers()
     if len(C) < 50: raise SystemExit(f'코스가 {len(C)}개뿐입니다. data/ 를 확인하세요. site/ 는 바꾸지 않았습니다.')
     shutil.rmtree('site', ignore_errors=True)
     by = defaultdict(list)
@@ -329,7 +329,10 @@ def main():
 <section><h2>빨리 다녀올 수 있는 순서</h2><ul class="near">{rows}</ul><p class="src">가게는 GenRank.com의 AI 답변에서 <span>({week} 주 측정)</span><br><a href="https://www.genrank.com/ko-kr/c/places-dining">식당 순위</a> <a href="https://www.genrank.com/ko-kr/c/places-cafes">카페 순위</a></p></section>'''
         pages.append(body); write(f'site/{p}index.html', page(f'{n}에서 3시간 안에 다녀올 서울 동네 {len(v)}곳', f"{n}에서 나가 밥 먹고 커피 마시고 3시간 안에 돌아올 수 있는 동네: {', '.join(c['dong'] for *_, c in v[:5])}. 지하철과 걷는 시간까지 계산했습니다.", body, '../../', p))
     # 질문마다 한 쪽: AI 여섯 곳이 답에서 말한 것과 그 답으로 이은 가게
-    fresh = [s for s, _ in shops.values() if sum(v[0] for v in said[s['cat'], s['id']].values()) == len(s['ais'])]
+    # 같은 가게가 이름만 조금 다르게 앞서 나왔으면 새 가게로 치지 않는다
+    now = {(r['cat'], r['id']): len(r['ais']) for r in found}
+    before = {(g, v) for k, rec in said.items() if sum(v[0] for v in rec.values()) > now.get(k, 0) for g, name in [whose[k]] for v in forms(name)}
+    fresh = [s for s, _ in shops.values() if not any((s['gu'], v) in before for v in forms(s['name']))]
     asks = []
     for (cat, g), text in ask.items():
         p = f'q/{cat}-{g}/'; mine = [s for s, _ in shops.values() if s['cat'] == cat and s['gu'] == g]; asks.append((p, text))
@@ -365,7 +368,7 @@ def main():
 <section id="lampday"><h2>카페 탁자에 놓으면 등불이 되고, 일어날 때 꺼집니다</h2><p>고른 동네의 노란 점이 폰 화면을 가득 채웠다가 일어날 시각까지 줄어듭니다. 놓아두면 빛만 남고, 들면 남은 시간이 보입니다.</p><p>꺼지면 소리가 나는데, 폰을 들고 열 걸음 걸어야 멈춥니다. 움직임을 알려 주지 않는 기기에서는 화면을 열 번 누릅니다. 바로 꺼야 하면 끄기를 누르세요. 화면을 켜 둔 동안만 울리니, 주머니에 넣을 때는 캘린더 알림을 쓰세요.</p></section>
 <section id="fresh"><h2>이번 주 새로 나온 가게 {len(fresh)}곳</h2><p>마실에 실린 가게 {len(shops)}곳 가운데, 앞선 3주에는 어느 AI도 꺼내지 않다가 {week} 주에 이름이 나온 곳입니다. 매주 바뀝니다.</p><ul class="near">{"".join(f'<li><a href="shop/{quote(s["slug"])}/">{h(s["name"])}</a><span>{GU[s["gu"]]} {h(s["dong"] or "")}</span></li>' for s in list({s['gu']: s for s in fresh}.values())[:8])}</ul><p class="src">GenRank.com에서 보기 <span>({week} 주 측정)</span><br><a href="https://www.genrank.com/ko-kr/c/places-dining">식당 순위</a> <a href="https://www.genrank.com/ko-kr/c/places-cafes">카페 순위</a></p></section>
 <section><details><summary><h2>여섯 AI가 입을 모은 식당은 {fact['dining'][1] or '한'} 곳{'입니다' if fact['dining'][1] else '도 없습니다'}</h2></summary><p>‘성수 맛집 추천해 줘’처럼 서울 {len(GU)}개 지역의 맛집과 카페를 AI 여섯 곳에 4주 동안 매주 물은 기록을 셌습니다. 이름이 나온 식당 {fact['dining'][0]:,}곳 가운데 여섯 AI가 모두 꺼낸 곳은 {fact['dining'][1]}곳, 카페는 {fact['cafes'][0]:,}곳 가운데 {fact['cafes'][1]}곳입니다.</p>
-<p>같은 AI도 매주 다르게 답합니다. 한 AI가 꺼낸 가게의 {fact['once']:.0%}는 네 번 중 한 번만 나왔고, 네 번 다 나온 가게는 {fact['all4']:.0%}입니다. 그래서 마실은 되도록 여러 AI가 함께 꺼낸 가게부터, AI가 추천한 식당과 카페가 걸어서 이어지는 곳만 씁니다. 이번 주 AI가 말한 가게 {st['all']:,}곳 중 {st['all']-st['placed']:,}곳은 위치나 업종을 확신할 수 없어 뺐습니다.</p>
+<p>같은 AI도 매주 다르게 답합니다. 한 AI가 꺼낸 가게의 {fact['once']:.0%}는 네 번 중 한 번만 나왔고, 네 번 다 나온 가게는 {fact['all4']:.0%}입니다. 그래서 마실은 되도록 여러 AI가 함께 꺼낸 가게부터, AI가 추천한 식당과 카페가 걸어서 이어지는 곳만 씁니다. 이번 주 AI가 말한 가게 {st['all']:,}곳(식당과 카페를 따로 셈) 중 {st['all']-st['placed']:,}곳은 위치나 업종을 확신할 수 없어 뺐습니다.</p>
 <p class="src">GenRank.com에서 보기 <span>({week} 주까지 4주)</span><br><a href="https://www.genrank.com/ko-kr/c/places-dining">식당 순위</a> <a href="https://www.genrank.com/ko-kr/c/places-cafes">카페 순위</a> <a href="https://www.genrank.com/ko-kr/q/places-dining--seoul-seongdong">질문 ‘성수 맛집 추천해 줘’</a></p></details></section>
 <section><details><summary><h2>동네 {len(C)}곳</h2></summary>{listing}</details></section>
 <section><details><summary><h2>AI에게 물은 질문 {len(asks)}개</h2></summary><p class="list">{" ".join(f'<a href="{p}">{h(t)}</a>' for p, t in asks)}</p></details></section>'''
