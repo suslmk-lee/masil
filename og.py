@@ -26,6 +26,16 @@ def draw(path, name, sub, lines):
     d.text((1140, 570), '마실', font=font(52), fill='#0a4a9c', anchor='rm')
     os.makedirs(os.path.dirname(path), exist_ok=True); im.save(path, optimize=True)
 
+def home(path, back, dots, ask, lines):
+    """첫 페이지의 공유 그림: 시간 안에 다녀올 동네만 켜진 서울."""
+    im = Image.new('RGB', (1200, 630), '#2a2f34'); im.paste(Image.open(back), (450, -5)); d = ImageDraw.Draw(im)
+    for (x, y), on in sorted(dots, key=lambda p: p[1]):
+        x, y, r = 450 + x * 2, y * 2 - 5, 13 if on else 5
+        d.ellipse([(x - r, y - r), (x + r, y + r)], fill='#ffc400' if on else '#6b757d')
+    for i, s in enumerate(ask): d.text((60, 130 + 88 * i), s, font=fit(d, s, 76, 560), fill='white', anchor='lm')
+    for i, s in enumerate(lines): d.text((60, 335 + 54 * i), s, font=fit(d, s, 38, 480, not i), fill='white' if i else '#ffc400', anchor='lm')
+    d.text((60, 560), '마실', font=font(52), fill='white', anchor='lm'); im.save(path, optimize=True)
+
 def seoul(path, points, w, h):
     """음식점을 모두 점으로 찍은 서울 바탕. 점이 겹칠수록 밝다."""
     im = Image.new('L', (w * 2, h * 2)); px = im.load()
