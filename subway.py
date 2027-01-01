@@ -1,6 +1,6 @@
 """역 사이 소요 시간과 환승 시간을 공공자료에서 읽어 subway.json(지하철 연결망)을 만든다. 실행: python3 subway.py 자료폴더
 서울교통공사 1~8호선은 실제 소요 시간, 나머지 구간은 역간거리를 같은 자료에서 구한 속도로 바꾼 시간이다."""
-import csv, glob, io, json, re, sys
+import csv, glob, heapq, io, json, math, re, sys
 from collections import defaultdict
 from match import dist
 
@@ -29,6 +29,29 @@ def read(folder):
         try: s = b.decode('utf-8-sig')
         except UnicodeDecodeError: s = b.decode('cp949')
         yield list(csv.DictReader(io.StringIO(s)))
+
+def reach(net, start):
+    """한 역에서 다른 역까지 걸리는 분. web/app.js 의 subway() 와 같은 셈이다."""
+    if 'next' not in net:
+        nxt, on = defaultdict(list), defaultdict(set)
+        for l, x, y, t in net['edges']:
+            nxt[x, l].append(((y, l), t)); nxt[y, l].append(((x, l), t)); on[x].add(l); on[y].add(l)
+        ch = {(x, p, q): t for x, p, q, t in net['change']}
+        for x, ls in on.items():
+            for p in ls:
+                for q in ls:
+                    if p != q: nxt[x, p].append(((x, q), ch.get((x, min(p, q), max(p, q)), 180) + 180))
+        net.update(next=nxt, on=on)
+    if start not in net['names']: return {}
+    s = net['names'].index(start); best, todo, out = {}, [(0, (s, l)) for l in net['on'][s]], {}
+    while todo:
+        t, u = heapq.heappop(todo)
+        if u in best: continue
+        best[u] = t
+        for v, d in net['next'][u]:
+            if v not in best: heapq.heappush(todo, (t + d, v))
+    for (x, _), t in best.items(): n = net['names'][x]; out[n] = min(out.get(n, 1e9), math.ceil(t / 60 + 4))
+    return out
 
 def main(folder):
     at = {r['역']: (float(r['경도']), float(r['위도'])) for r in csv.DictReader(open('stations.csv', encoding='utf8'))}
