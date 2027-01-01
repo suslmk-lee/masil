@@ -196,7 +196,7 @@ def main():
     shutil.rmtree('site', ignore_errors=True)
     by = defaultdict(list)
     for c in C: by[c[0]['gu']].append(c[0])
-    data, pics = [], []
+    data, pics, pages = [], [], []
     for vs in C:
         c = vs[0]; path = f"{c['gu']}/{c['dong']}/"
         names = lambda x: f"{x['food']['name']}, {x['cafe']['name']}"
@@ -207,6 +207,7 @@ def main():
             t = f"{GU[x['gu']]} {x['dong']} 마실: {names(x)}"
             more = ''.join(f'<li><a href="{file(j)}">{h(names(y))}</a></li>' for j, y in enumerate(vs) if j != i)
             body = f'''<h1 class="sr">{h(t)}</h1>{article(x, week, dots)}<p class="use"><a class="btn" href="../../#{x['gu']}-{quote(x['dong'])}{f'/{i + 1}' if i else ''}">내 출발지에서 귀가 시각 계산</a></p>''' + (f'<section><h2>{h(x["dong"])}의 다른 가게</h2><ul class="alts">{more}</ul></section>' if more else '') + (f'<section><h2>{GU[c["gu"]]}의 다른 동네</h2><p class="list">{others}</p></section>' if others else '')
+            pages.append(body)
             write(f'site/{path}{file(i) if i else "index.html"}', page(t, f"{x['a'][0]}에서 내려 {x['food']['name']}에서 밥 먹고 {x['cafe']['name']}에서 커피 마시고 돌아오는 길. 걷는 시간 {sum(minutes(x)[0])}분.", body, '../../', path, file=file(i) if i else ''))
         data.append(dict(k=f"{c['gu']}-{c['dong']}", p=path, n=c['ais'], v=[dict(a=x['a'][1], b=x['b'][1], m=minutes(x)[1], w=sum(minutes(x)[0])) for x in vs]))
     first = max((vs[0] for vs in C), key=lambda c: (c['ais'], -sum(c['legs'])))
@@ -222,8 +223,11 @@ def main():
 <section><h2>동네 {len(C)}곳</h2>{listing}</section>'''
     with ProcessPoolExecutor(4) as pool: list(pool.map(og.draw, *zip(*pics)))
     og.draw('site/og.png', '오늘의 동네', '몇 시간 비었을 때 걸어서 다녀올 서울', ['역에서 내려', '밥 먹고 커피 마시고', '제시간에 돌아오기'])
-    write('site/index.html', page(title, desc, body, script=f'<script src="{asset("app.js")}"></script>'))
-    write('site/data.json', json.dumps(dict(week=week, stations={s[0]: s[1] for s in stations}, courses=data), ensure_ascii=False, separators=(',', ':')))
+    out = json.dumps(dict(week=week, stations={s[0]: s[1] for s in stations}, courses=data), ensure_ascii=False, separators=(',', ':'))
+    write('site/data.json', out)
+    # 새 코드가 브라우저에 남은 옛 자료와 섞이지 않게 자료에도 판 번호를 붙인다
+    ver = hashlib.md5((out + body + str(pages)).encode()).hexdigest()[:8]
+    write('site/index.html', page(title, desc, body, script=f'<script src="{asset("app.js")}" data-v="{ver}"></script>'))
     for f in ('style.css', 'app.js'): shutil.copy(f'web/{f}', f'site/{f}')
     write('site/robots.txt', 'User-agent: *\nAllow: /\n' + (f'Sitemap: {SITE_URL}/sitemap.xml\n' if SITE_URL else ''))
     if SITE_URL: write('site/sitemap.xml', '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + ''.join(f'<url><loc>{SITE_URL}/{quote(p)}</loc><lastmod>{week}</lastmod></url>' for p in [''] + [d['p'] for d in data]) + '</urlset>')

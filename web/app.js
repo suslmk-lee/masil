@@ -1,4 +1,5 @@
 const $ = id => document.getElementById(id), store = { get: k => { try { return JSON.parse(localStorage.getItem(k)) } catch { return null } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch {} } };
+const V = document.currentScript.dataset.v;
 let D, sky = null, here = null, skip = 0, alt = 0, shown = null, turn = 0;
 
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}` };
@@ -54,7 +55,7 @@ async function show() {
   if (!p) { $('pick').hidden = true; return say(budget < 300 ? '이 시간 안에 다녀올 새 동네가 없습니다. 시간을 늘려 보세요.' : '이 출발지에서 다녀올 새 동네가 없습니다. 다른 역으로 바꿔 보세요.', true) }
   const slow = setTimeout(() => say('동네를 불러오는 중입니다. 조금 걸리고 있어요.'), 1500);
   try {
-    const r = await fetch(p.c.p + (p.i ? `${p.i + 1}.html` : '')); if (!r.ok) throw 0;
+    const r = await fetch(p.c.p + (p.i ? `${p.i + 1}.html` : '') + `?${V}`); if (!r.ok) throw 0;
     const doc = new DOMParser().parseFromString(await r.text(), 'text/html');
     if (mine !== turn) return;
     $('pick').replaceChildren(document.adoptNode(doc.querySelector('article'))); $('pick').hidden = false;
@@ -99,7 +100,7 @@ addEventListener('hashchange', show);
   if (store.get('from')) $('o').value = store.get('from');
   if (store.get('budget')) $('b').value = store.get('budget');
   const slow = setTimeout(() => say('동네 목록을 불러오는 중입니다.'), 1500);
-  try { const r = await fetch('data.json'); if (!r.ok) throw 0; D = await r.json() } catch { return say('동네 목록을 불러오지 못해 예시 동네를 보여 드립니다. 새로 고쳐 주세요.', true) } finally { clearTimeout(slow) }
+  try { const r = await fetch(`data.json?${V}`); if (!r.ok) throw 0; D = await r.json() } catch { return say('동네 목록을 불러오지 못해 예시 동네를 보여 드립니다. 새로 고쳐 주세요.', true) } finally { clearTimeout(slow) }
   // 날씨는 있으면 쓰고, 늦거나 안 오면 없이 고른다
   try { const r = await fetch('https://api.open-meteo.com/v1/forecast?latitude=37.5665&longitude=126.978&hourly=apparent_temperature,precipitation_probability,precipitation,weather_code&timezone=Asia%2FSeoul&forecast_days=3', { signal: AbortSignal.timeout(2500) }); if (r.ok) sky = (await r.json()).hourly } catch {}
   show();
