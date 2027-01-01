@@ -7,7 +7,7 @@ CATS = ('cafes', 'dining')
 
 def key():
     if k := os.environ.get('GENRANK_API_KEY'): return k
-    for line in open('.env', encoding='utf8'):
+    for line in open('.env', encoding='utf8') if os.path.exists('.env') else ():
         if line.startswith('GENRANK_API_KEY='): return line.split('=', 1)[1].strip().strip('"\'')
     raise SystemExit('GENRANK_API_KEY 가 없습니다. .env 를 확인하세요.')
 
@@ -20,7 +20,8 @@ def get(path):
             if e.code not in (429, 503): raise
             reset = float(e.headers.get('x-ratelimit-reset') or 0) - time.time()
             time.sleep(min(max(reset, 5), 65))
-    raise SystemExit('GenRank API 가 계속 거절합니다. 한도를 확인하세요: ' + path)
+        except OSError: time.sleep(5)  # 연결이 끊기거나 늦을 때
+    raise SystemExit('GenRank API 에서 받지 못했습니다. 연결과 한도를 확인하세요: ' + path)
 
 def week():
     """이번 주 일요일(KST). GenRank 한국 지수의 주 시작일."""

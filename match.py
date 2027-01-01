@@ -66,7 +66,7 @@ def match(name, names):
     return ('part1' if len(u) == 1 else 'partN' if u else 'none'), c
 
 def shops(cat, gu):
-    d = json.load(open(f'data/r-{cat}-{gu}.json')); out = {}
+    d = json.load(open(f'data/r-{cat}-{gu}.json', encoding='utf8')); out = {}
     for r in d['responses']:
         for e in r['entities']:
             if e['role'] != 'answer': continue
