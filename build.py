@@ -176,13 +176,15 @@ def facts(said):
 
 def spoken():
     """이번 주 답에서 줄, 영업시간, 돌아오는 시간을 말한 답을 센다. 질문별 표에도 쓴다."""
+    near = re.compile(r'역\s?(\d+번\s?출구)?에서\s?(도보\s?(로\s?)?|걸어서\s?)?(약\s?)?\d+(~\d+)?\s?분'); walked = 0
     say = {'줄이나 대기': r'웨이팅|(?<!기차 )대기(?!업|\s?공간)|줄\s?(을 서|서|이 길|이 긴)', '영업 여부나 시간': r'영업(?!해 온)|휴무|24\s?시간|운영\s?시간|쉬는\s?시간|브레이크\s?타임|시까지\s?운영|(?<!점심시간\()\d{1,2}:\d{2}\s?[~–-]\s?\d', '돌아오는 시간': r'돌아오|돌아가|귀가|막차|왕복'}
     out = {}
     for g in GU:
         for cat in ('cafes', 'dining'):
             with open(f'data/r-{cat}-{g}.json', encoding='utf8') as f: d = json.load(f)
+            walked += sum(bool(near.search(r.get('response_text') or '')) for r in d['responses'])
             out[cat, g] = {AI.get(r['model_id'], r['model_id']): [k for k, p in say.items() if re.search(p, r['response_text'])] for r in d['responses'] if r.get('response_text')}
-    return say, out
+    return say, out, walked
 
 def trips_from(name, p, net, C, limit, coffee=False):
     """한 역에서 limit 분 안에 다녀올 수 있는 동네와 걸리는 시간, 그 코스와 번호. web/app.js 의 plans() 와 같다."""
@@ -233,7 +235,7 @@ def shop_page(s, ask, said, week, trips):
     """가게 하나의 페이지: AI별 답변 발췌와 4주 기록, 이 가게를 지나는 코스."""
     cat = '카페' if s['cat'] == 'cafes' else '식당'; rec = said[s['cat'], s['id']]; n, of = sum(v[0] for v in rec.values()), 4 * len(AI)
     quotes = ''.join(f'<blockquote>{h(e)}<cite>{h(w)} 답변에서 발췌</cite></blockquote>' for w, e in s['each'].items())
-    table = ''.join(f'<li><span>{h(w)}</span><span class="wk" aria-hidden="true">{"".join("<i class=on></i>" if i < rec.get(w, (0,))[0] else "<i></i>" for i in range(4))}</span><span>{rec.get(w, (0,))[0]}번</span></li>' for w in AI.values())
+    table = ''.join(f'<li><span>{h(w)}</span><span>{f"4번 중 {rec[w][0]}번" if w in rec else "나오지 않음"}</span></li>' for w in AI.values())
     ways = ''.join(f'<li><a href="../../{p}">{h(d)}: {h(names)}</a></li>' for p, d, names in trips)
     return f'''<p class="ad">{GU[s['gu']]} {h(s['dong'] or '')} {cat}</p><h1 class="big">{h(s['name'])}</h1><p class="ad">{h(s['addr'])}</p>
 <section><h2>AI가 이 가게를 꺼낸 말</h2>{quotes}{source(s, ask, week)}<p><a class="chk" href="{find(s)}">오늘 문 여는지 확인</a></p></section>
@@ -250,7 +252,7 @@ def page(title, desc, body, up='', path='', script='', file=''):
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M1 3h10l4 5-4 5H1z' fill='%230a4a9c'/%3E%3C/svg%3E"><link rel="stylesheet" href="{up}{asset("style.css")}"></head><body>
 <header><a href="{up or './'}">마실</a></header><main>{body}</main>
 <footer><p><b>출처: <a href="https://www.genrank.com/ko-kr">GenRank.com</a></b>. AI가 답변에서 이름을 꺼낸 가게이며, 맛이나 품질의 순위가 아닙니다.</p>
-<p>가게 위치는 소상공인시장진흥공단 상가정보(2026년 9월), 역 위치와 지하철 시간은 서울교통공사와 국가철도공단 자료로 계산한 것이며 배차와 혼잡에 따라 달라집니다. 그 뒤 문을 닫거나 옮긴 가게가 있을 수 있으니 나서기 전에 확인하세요. 날씨는 <a href="https://open-meteo.com/">Open-Meteo</a>의 서울시청 기준 예보입니다.</p></footer>{script}</body></html>'''
+<p>가게 위치는 소상공인시장진흥공단 상가정보(2026년 9월), 역 위치와 지하철 시간은 서울교통공사와 국가철도공단 자료로 계산한 것이며 배차와 혼잡에 따라 달라집니다. 걷는 시간은 직선거리의 1.3배를 시속 4km로 어림했습니다. 그 뒤 문을 닫거나 옮긴 가게가 있을 수 있으니 나서기 전에 확인하세요. 날씨는 <a href="https://open-meteo.com/">Open-Meteo</a>의 서울시청 기준 예보입니다.</p></footer>{script}</body></html>'''
 
 def asset(f):
     """내용이 바뀌면 주소도 바뀌어 브라우저가 옛 파일을 쓰지 않는다."""
@@ -289,7 +291,7 @@ def main():
         body = shop_page(s, ask, said, week, trips); pages.append(body)
         write(f'site/{p}index.html', page(f"{s['name']} ({GU[s['gu']]} {cat}): AI가 추천한 이유와 걸어서 들르는 길", f"{', '.join(s['ais'])}가 추천한 {GU[s['gu']]} {cat} {s['name']}. 답변 발췌와 4주 기록, 역에서 걸어 들르는 코스.", body, '../../', p))
     with open('subway.json', encoding='utf8') as f: net = json.load(f)
-    say, heard = spoken(); total = sum(map(len, heard.values())); count = {k: sum(k in v for x in heard.values() for v in x.values()) for k in say}
+    say, heard, near = spoken(); total = sum(map(len, heard.values())); count = {k: sum(k in v for x in heard.values() for v in x.values()) for k in say}
     # 역마다 한 쪽: 3시간이면 다녀올 동네
     where = dict(stations)
     wide = {n: v for n, p in stations if n in net['names'] for v in [trips_from(n, p, net, C, 180)]}; spots = {n: v for n, v in wide.items() if v}; rank = sorted(spots, key=lambda n: (-len(spots[n]), n))
@@ -320,10 +322,10 @@ def main():
     opts = ''.join(f'<option value="{h(s[0])}">' for s in stations)
     listing = ''.join(f'<p class="list"><b>{GU[g]}</b><span>' + ' '.join(f'<a href="{g}/{quote(c["dong"])}/">{h(c["dong"])}</a>' for c in cs) + '</span></p>' for g, cs in by.items())
     fact = facts(said); title, desc = '마실: 돌아올 시각까지 걸어서 다녀올 서울 동네', f'데리러 갈 시각, 기차 시각처럼 돌아올 시각을 정하면 그때까지 밥 먹고 커피 마시고 올 수 있는 서울 동네만 켜집니다. AI 여섯 곳이 추천한 가게로 이은 {len(C)}개 동네.'
-    # 하루 처음 열 때만: 등불이 묻고, 줄어들어 지도 속 오늘의 동네가 된다. 스크립트가 늦어도 6초 뒤에는 걷힌다
+    # 하루 처음 열 때만: 등불이 묻고, 줄어들어 지도 속 오늘의 동네가 된다. 스크립트가 멈춰도 12초 뒤에는 걷힌다
     body = f'''<script>document.documentElement.classList.add("wait");try{{const d=new Date().toDateString();if(!location.hash&&!location.search.includes("from=")&&localStorage.getItem("dawn")!==d&&!matchMedia("(prefers-reduced-motion: reduce)").matches){{localStorage.setItem("dawn",d);document.documentElement.classList.add("intro")}}}}catch{{}}</script>
-<div id="dawn" aria-hidden="true"><i></i><p><b>몇 시까지<br>돌아와야 하나요?</b>그때까지 다녀올 동네만 켭니다</p></div>
-<h1>AI가 추천한 가게로, 그때까지 다녀올 동네</h1>
+<div id="dawn" role="group" aria-label="돌아올 시각 고르기"><i></i><p><b>몇 시까지<br>돌아와야 하나요?</b><span id="ask">그때까지 다녀올 동네만 켭니다</span><span id="picks"></span></p></div>
+<h1>데리러 갈 시각, 기차 시각까지 다녀올 동네</h1>
 <p id="trip" hidden><span></span> <button type="button" class="btn">등불 켜기</button> <button type="button" class="ln">그만두기</button></p>
 <dialog id="lamp" aria-label="탁자 등불" tabindex="-1"><i class="disc"></i><p class="lt" role="status"></p><p class="steps" aria-hidden="true">{'<i></i>' * 10}</p><p class="warn" id="warn"></p><p class="lb"><a class="btn" id="walk">역까지 걷는 길</a><button type="button" id="tell">늦는다고 보내기</button><button type="button" id="off">끄기</button></p></dialog>
 <div class="top"><form id="f"><label><input id="o" list="st" value="시청역" autocomplete="off" aria-label="출발역">에서</label> <label><input id="d" type="time" aria-label="나서는 시각">에 나가</label> <label><input id="r" type="time" aria-label="돌아올 시각">까지 돌아오기</label><datalist id="st">{opts}</datalist></form>
@@ -334,18 +336,16 @@ def main():
 <div id="act" hidden><p class="lit"><button type="button" class="btn" id="leave"></button><button type="button" class="btn" id="light"></button><button type="button" class="ln" id="quick">탁자 등불 10초로 미리 보기</button></p><p class="act"><button type="button" id="alt">이 동네 다른 가게</button><button type="button" id="skip">오늘은 여기 말고</button><button type="button" id="done">다녀왔어요</button><button type="button" id="share">같이 갈 사람에게</button></p></div><p id="been" role="status"></p>
 <details id="names" hidden><summary></summary><p></p></details>
 <section id="lampday"><h2>카페 탁자에 놓으면 등불이 되고, 일어날 때 꺼집니다</h2><p>고른 동네의 노란 점이 폰 화면을 가득 채웠다가 일어날 시각까지 줄어듭니다. 놓아두면 빛만 남고, 들면 남은 시간이 보입니다.</p><p>꺼지면 소리가 나는데, 폰을 들고 열 걸음 걸어야 멈춥니다. 움직임을 알려 주지 않는 기기에서는 화면을 열 번 누릅니다. 바로 꺼야 하면 끄기를 누르세요. 화면을 켜 둔 동안만 울리니, 주머니에 넣을 때는 캘린더 알림을 쓰세요.</p></section>
-<section id="zero"><h2>AI 답 {total}편 가운데 돌아오는 시간을 말한 답은 {count['돌아오는 시간']}편</h2><p>서울 {len(GU)}개 지역의 맛집과 카페를 AI 여섯 곳에 물은 이번 주 답을 모두 세었습니다. 영업 여부나 시간은 {count['영업 여부나 시간']}편, 줄이나 대기는 {count['줄이나 대기']}편이 언급합니다. 다녀오는 데 얼마나 걸리는지, 몇 시에 일어나야 하는지는 {'한 편도 말하지 않습니다' if not count['돌아오는 시간'] else '거의 말하지 않습니다'}. 묻지 않아서이기도 합니다. 그래서 마실이 그 부분을 계산합니다.</p>
+<section id="zero"><h2>AI 답 {total}편 가운데 돌아오는 시간을 말한 답은 {count['돌아오는 시간']}편</h2><p>서울 {len(GU)}개 지역의 맛집과 카페를 AI 여섯 곳에 물은 이번 주 답을 모두 세었습니다. 영업 여부나 시간은 {count['영업 여부나 시간']}편, 줄이나 대기는 {count['줄이나 대기']}편이 언급합니다. 역에서 가게까지 몇 분인지를 말한 답도 {near}편 있습니다. 다녀오는 데 모두 얼마나 걸리는지, 몇 시에 일어나야 하는지는 {'한 편도 말하지 않습니다' if not count['돌아오는 시간'] else '거의 말하지 않습니다'}. 묻지 않아서이기도 합니다. 그래서 마실이 그 부분을 계산합니다.</p>
 <p>그 시간은 나서는 역마다 크게 다릅니다. 같은 3시간이라도 <a href="from/{quote(top)}/">{h(top)}</a>에서는 {len(spots[top])}곳, <a href="from/{quote(low)}/">{h(low)}</a>에서는 {len(spots[low])}곳을 다녀올 수 있습니다.</p>
+<details><summary>다른 역에서는</summary><p class="list">{" ".join(f'<a href="from/{quote(n)}/">{h(n)} {len(spots[n])}곳</a>' for n in rank[:60])}</p></details>
 <p class="src">GenRank.com 질문 {len(heard)}개, 답 {total}편 <span>({week} 주 측정)</span><br><a href="https://www.genrank.com/ko-kr/c/places-dining">식당 순위</a> <a href="https://www.genrank.com/ko-kr/c/places-cafes">카페 순위</a></p></section>
-<section id="wide"><h2>3시간으로 가장 많이 다녀올 수 있는 역</h2><ul class="near">{"".join(f'<li><a href="from/{quote(n)}/">{h(n)}</a><b>{len(spots[n])}곳</b></li>' for n in rank[:10])}</ul></section>
-<section id="fresh"><h2>이번 주 새로 나온 가게 {len(fresh)}곳</h2><p>앞선 3주에는 어느 AI도 꺼내지 않다가 {week} 주에 이름이 나온 곳입니다. 매주 바뀝니다.</p><ul class="near">{"".join(f'<li><a href="shop/{quote(s["slug"])}/">{h(s["name"])}</a><span>{GU[s["gu"]]} {h(s["dong"] or "")}</span></li>' for s in list({s['gu']: s for s in fresh}.values())[:8])}</ul></section>
+<section id="fresh"><h2>이번 주 새로 나온 가게 {len(fresh)}곳</h2><p>앞선 3주에는 어느 AI도 꺼내지 않다가 {week} 주에 이름이 나온 곳입니다. 매주 바뀝니다.</p><ul class="near">{"".join(f'<li><a href="shop/{quote(s["slug"])}/">{h(s["name"])}</a><span>{GU[s["gu"]]} {h(s["dong"] or "")}</span></li>' for s in list({s['gu']: s for s in fresh}.values())[:8])}</ul><p class="src">GenRank.com에서 보기 <span>({week} 주 측정)</span><br><a href="https://www.genrank.com/ko-kr/c/places-dining">식당 순위</a> <a href="https://www.genrank.com/ko-kr/c/places-cafes">카페 순위</a></p></section>
 <section><h2>여섯 AI가 입을 모은 식당은 {fact['dining'][1] or '한'} 곳{'입니다' if fact['dining'][1] else '도 없습니다'}</h2><p>‘성수 맛집 추천해 줘’처럼 서울 {len(GU)}개 지역의 맛집과 카페를 AI 여섯 곳에 4주 동안 매주 물은 기록을 셌습니다. 이름이 나온 식당 {fact['dining'][0]:,}곳 가운데 여섯 AI가 모두 꺼낸 곳은 {fact['dining'][1]}곳, 카페는 {fact['cafes'][0]:,}곳 가운데 {fact['cafes'][1]}곳입니다.</p>
-<p>같은 AI도 매주 다르게 답합니다. 한 AI가 꺼낸 가게의 {fact['once']:.0%}는 네 번 중 한 번만 나왔고, 네 번 다 나온 가게는 {fact['all4']:.0%}입니다. 그래서 마실은 되도록 여러 AI가 함께 꺼낸 가게부터 잇습니다.</p>
+<p>같은 AI도 매주 다르게 답합니다. 한 AI가 꺼낸 가게의 {fact['once']:.0%}는 네 번 중 한 번만 나왔고, 네 번 다 나온 가게는 {fact['all4']:.0%}입니다. 그래서 마실은 되도록 여러 AI가 함께 꺼낸 가게부터, AI가 추천한 식당과 카페가 걸어서 이어지는 곳만 씁니다. AI가 말한 가게 {st['all']:,}곳 중 {st['all']-st['placed']:,}곳은 위치나 업종을 확신할 수 없어 뺐습니다.</p>
 <p class="src">GenRank.com에서 보기 <span>({week} 주까지 4주)</span><br><a href="https://www.genrank.com/ko-kr/c/places-dining">식당 순위</a> <a href="https://www.genrank.com/ko-kr/c/places-cafes">카페 순위</a> <a href="https://www.genrank.com/ko-kr/q/places-dining--seoul-seongdong">질문 ‘성수 맛집 추천해 줘’</a></p></section>
-<section><h2>왜 식당과 카페를 짝지었나</h2><p>AI가 추천한 카페 옆에 추천 식당이 늘 있지는 않습니다. 위치를 찾은 추천 카페 {st['cafes']}곳 가운데 {st['cafes']-st['linked']}곳은 400m 안에 AI가 추천한 식당이 없었습니다. 마실은 둘 다 추천받았고 걸어서 이어지는 곳만 씁니다. AI가 말한 가게 {st['all']:,}곳 중 {st['all']-st['placed']:,}곳은 위치나 업종을 확신할 수 없어 뺐습니다.</p>
-<p class="src"><a href="https://www.genrank.com/ko-kr/c/places-cafes">카페 순위</a> <a href="https://www.genrank.com/ko-kr/c/places-dining">식당 순위</a> <span>{week} 주 측정, 서울 {len(GU)}개 지역</span></p></section>
-<section><h2>동네 {len(C)}곳</h2>{listing}</section>
-<section><h2>AI에게 물은 질문 {len(asks)}개</h2><p class="list">{" ".join(f'<a href="{p}">{h(t)}</a>' for p, t in asks)}</p></section>'''
+<section><details><summary><h2>동네 {len(C)}곳</h2></summary>{listing}</details></section>
+<section><details><summary><h2>AI에게 물은 질문 {len(asks)}개</h2></summary><p class="list">{" ".join(f'<a href="{p}">{h(t)}</a>' for p, t in asks)}</p></details></section>'''
     og.seoul('site/seoul.png', map(spot, dots), MW, MH)
     with open('site/seoul.png', 'rb') as f: body = body.replace('{seoul}', 'seoul.png?' + hashlib.md5(f.read()).hexdigest()[:8])
     with ProcessPoolExecutor(4) as pool: list(pool.map(og.draw, *zip(*pics)))

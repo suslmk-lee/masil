@@ -179,7 +179,7 @@ async function show() {
   } catch { if (mine === turn) { seat(true); $('pick').hidden = true; say('동네 정보를 불러오지 못했습니다. 연결을 확인하고 다시 열어 주세요.', true) } return } finally { clearTimeout(slow) }
   $('pick').querySelector('.plate').after(act);
   shown = Object.assign(p, { forced, tomorrow, air, chosen: p === ways[first] }); seat(); act.hidden = false; lights(); paint();
-  $('done').textContent = (store.get('been') || []).includes(p.c.k) ? '다녀온 표시 지우기' : '다녀왔어요';
+  $('done').hidden = !on && !(store.get('been') || []).includes(p.c.k); $('done').textContent = (store.get('been') || []).includes(p.c.k) ? '다녀온 표시 지우기' : '다녀왔어요';
   $('alt').hidden = !!on || ways.length < 2; $('alt').textContent = `이 동네 다른 가게 ${alt % ways.length + 1}/${ways.length}`;
   $('bell').onclick = () => remind(p); $('quick').hidden = p.tomorrow; $('leave').hidden = !!on || p.tomorrow; $('light').hidden = !on && !p.tomorrow; $('skip').hidden = !!on; $('meal').hidden = !!on;
   // 단추 묶음을 옮기면 초점이 풀리므로 누르던 단추로 돌려놓는다
@@ -311,7 +311,12 @@ async function dawn() {
   const root = document.documentElement, box = $('dawn'), light = box.firstElementChild; if (!root.classList.contains('intro')) return;
   const end = () => { root.classList.remove('intro', 'rise') };
   if (shown && $('trip').hidden) {
-    await new Promise(r => { box.onclick = r; setTimeout(r, Math.max(0, 1900 - performance.now())) });
+    // 두세 가지 시각을 바로 고르게 한다. 고르지 않으면 정해 둔 시각으로 연다
+    const from = mins('d'), times = [...new Set([120, 180, 240].map(m => Math.ceil((from + m) / 10) * 10 % 1440))]; if (!times.includes(ret)) times[1] = ret;
+    $('ask').textContent = `${$('o').value}에서 ${shown.tomorrow ? '내일 ' : ''}${clock(from)}에 나서면`;
+    $('picks').innerHTML = times.map(m => `<button type="button" value="${m}">${clock(m)}</button>`).join('') + `<small>고르지 않으면 ${clock(ret)}까지로 엽니다</small>`;
+    const picked = await new Promise(r => { box.onclick = e => r(e.target.value); setTimeout(r, 5000) });
+    if (picked) { setReturn(+picked); keep(); cur = null; await show() }
     const at = shown && $('pin'), to = at && at.getBoundingClientRect(); if (!to) return end();
     light.style.transform = `translate(${to.x + to.width / 2 - innerWidth / 2}px, ${to.y + to.height / 2 - innerHeight / 2}px) scale(${to.width / light.offsetWidth})`;
     root.classList.add('rise'); box.onclick = end; await new Promise(r => setTimeout(r, 1150));
@@ -321,10 +326,12 @@ async function dawn() {
 
 const redo = () => { if (location.hash) history.replaceState(null, '', location.pathname); skip = alt = 0; cur = null; show() };
 const habit = () => { const h = store.get('habit') || {}; h[new Date().getDay()] = { day: today(), from: here ? '' : $('o').value.trim(), ret }; store.set('habit', h) };
+// 정한 시각을 다음 주 같은 요일에도 쓴다고 알려 준다
+const keep = () => { habit(); late = `다음 ${'일월화수목금토'[new Date().getDay()]}요일에도 ${clock(ret)}까지로 둡니다. ` };
 $('o').onchange = () => { quit(); here = null; store.set('here', null); store.set('from', $('o').value.trim()); habit(); location.hash ? show() : redo() };
 $('o').onfocus = () => $('o').select();
 $('d').onchange = () => { const at = $('d').value; quit(); $('d').value = at; live = false; if (!left()) setReturn(mins('d') + 180); redo() };
-$('r').onchange = () => { setReturn(mins('r')); delay(); habit(); show() };
+$('r').onchange = () => { setReturn(mins('r')); trip() ? delay() : (delay(), keep()); show() };
 $('now').onclick = () => { quit(); live = true; $('d').value = clock(nowMin()); if (left() < 60) setReturn(Math.ceil((nowMin() + 180) / 10) * 10); redo() };
 $('b').oninput = () => { if (!D) return; setReturn(Math.ceil((mins('d') + +$('b').value) / 5) * 5); lights() };
 $('map').onclick = e => {
@@ -367,7 +374,7 @@ $('tell').onclick = async () => {
   try { if (navigator.share) await navigator.share({ text }); else { await navigator.clipboard.writeText(text); $('tell').textContent = '글을 복사했습니다' } } catch (e) { if (e.name !== 'AbortError') prompt('이 글을 복사하세요', text) }
 };
 document.addEventListener('visibilitychange', awake);
-addEventListener('hashchange', () => { if (!/^#(zero|wide|fresh|lampday)$/.test(location.hash)) { if (trip()) return history.replaceState(null, '', location.pathname); alt = 0; show() } });
+addEventListener('hashchange', () => { if (!/^#(zero|fresh|lampday)$/.test(location.hash)) { if (trip()) return history.replaceState(null, '', location.pathname); alt = 0; show() } });
 $('names').onclick = e => { if (e.target.closest('a')) scrollTo({ top: 0 }) };
 
 (async () => {
