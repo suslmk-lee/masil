@@ -54,3 +54,4 @@ footer { margin-top: 60px; padding-top: 18px; padding-bottom: 44px; font-size: 1
 /* 동네별 페이지에는 출발 시각이 없어 시각 칸을 없앤다 */
 main > article { margin-top: 20px } main > article li { grid-template-columns: 30px minmax(0, 1fr) } main > article li::before { left: 12px } main > article time { display: none } main > article li i, main > article li .no { grid-column: 1 } main > article li > div { grid-column: 2 }
 .alts { margin: 0; padding: 0; list-style: none } .alts li { border-top: 1px solid var(--rule); padding: 8px 0 }
+.wait #pick { visibility: hidden }
