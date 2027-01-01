@@ -4,7 +4,7 @@
 
 **몇 시간 비었을 때, 걸어서 다녀올 오늘의 서울 동네 한 곳**
 
-[![앱 열기](https://img.shields.io/website?url=https%3A%2F%2Fsuslmk-lee.github.io%2Fmasil%2F&label=%EC%95%B1&up_message=%EC%97%B4%EB%A6%BC&down_message=%EC%A0%90%EA%B2%80%20%EC%A4%91&up_color=0a4a9c&style=flat-square)](https://suslmk-lee.github.io/masil/) [![출처 GenRank.com](https://img.shields.io/badge/%EC%B6%9C%EC%B2%98-GenRank.com-0a4a9c?style=flat-square)](https://www.genrank.com/ko-kr) ![Python 3.9 이상](https://img.shields.io/badge/Python-3.9%2B-ffc400?style=flat-square) [![마지막 커밋](https://img.shields.io/github/last-commit/suslmk-lee/masil?label=%EB%A7%88%EC%A7%80%EB%A7%89%20%EC%BB%A4%EB%B0%8B&color=57616a&style=flat-square)](https://github.com/suslmk-lee/masil/commits/main)
+[![앱 열기](https://img.shields.io/website?url=https%3A%2F%2Fsuslmk-lee.github.io%2Fmasil%2F&label=%EC%95%B1&up_message=%EC%97%B4%EB%A6%BC&down_message=%EC%A0%90%EA%B2%80%20%EC%A4%91&up_color=0a4a9c&style=flat-square)](https://suslmk-lee.github.io/masil/) [![출처 GenRank.com](https://img.shields.io/badge/%EC%B6%9C%EC%B2%98-GenRank.com-0a4a9c?style=flat-square)](https://www.genrank.com/ko-kr) ![Python 3.9 이상](https://img.shields.io/badge/Python-3.9%2B-ffc400?style=flat-square) [![라이선스 MIT](https://img.shields.io/badge/%EB%9D%BC%EC%9D%B4%EC%84%A0%EC%8A%A4-MIT-0a4a9c?style=flat-square)](LICENSE) [![마지막 커밋](https://img.shields.io/github/last-commit/suslmk-lee/masil?label=%EB%A7%88%EC%A7%80%EB%A7%89%20%EC%BB%A4%EB%B0%8B&color=57616a&style=flat-square)](https://github.com/suslmk-lee/masil/commits/main)
 
 ### [지금 열어 보기 →](https://suslmk-lee.github.io/masil/)
 
@@ -70,3 +70,7 @@ GenRank 한국 지수는 매주 바뀝니다. 새 주가 나오면 `fetch.py`와
 - 가게 위치: 소상공인시장진흥공단 상가(상권)정보, 2026년 9월
 - 날씨: [Open-Meteo](https://open-meteo.com/) 예보(CC BY 4.0), 서울시청 기준
 - 역 위치(`stations.csv`): 서울교통공사 1~8호선 역사 좌표, 국가철도공단 노선별 역위치. 두 자료가 어긋나면 역 이름이 붙은 가게들의 위치로 판정
+
+## 라이선스
+
+코드는 [MIT](LICENSE)입니다. GenRank.com 답변, 상가정보, 역 위치, 날씨 자료는 각 제공처의 조건을 따릅니다.
