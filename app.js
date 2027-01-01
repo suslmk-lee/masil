@@ -12,7 +12,7 @@ const say = (t, bad) => { $('msg').textContent = t; $('msg').className = bad ? '
 
 // 시간 안에 되는 코스들. 모두 넘치면 limit 없이 부를 때만 돌려준다
 function plans(c, from, limit = Infinity) {
-  return c.v.map((v, i) => { const go = ride(dist(from, v.a)), back = ride(dist(v.b, from)); return { c, i, go, back, walk: v.w, total: go + v.m + back } }).filter(p => p.total <= limit);
+  return c.v.map((v, i) => { const go = ride(dist(from, v.a)), back = ride(dist(v.b, from)); return { c, i, go, back, walk: v.w, ai: v.n, late: v.late, total: go + v.m + back } }).filter(p => p.total <= limit);
 }
 
 // 나서서 돌아올 때까지의 예보. 가게 안은 실내이니, 궂으면 바깥에서 걷는 시간을 줄인다
@@ -29,14 +29,17 @@ function weather(start, budget, tomorrow) {
   return { bad: false, text: `${day} 체감 ${low === high ? low : `${low}~${high}`}도, 비 소식 없음` };
 }
 
-function choose(from, budget, name, bad) {
+// 궂은 날엔 15분 이하로 걷는 곳, 17시 전에는 고깃집이 아닌 곳을 먼저 본다. 그런 곳이 없으면 조건을 푼다
+const prefer = (list, bad, start) => [bad && (p => p.walk <= 15), p => !p.late || start + p.go >= 1020].filter(Boolean).reduce((l, ok) => l.some(ok) ? l.filter(ok) : l, list);
+
+function choose(from, budget, name, bad, start) {
   const been = store.get('been') || [], seen = store.get('seen') || {}, day = today();
   const recent = Object.entries(seen).filter(([d]) => d !== day).map(([, k]) => k);
-  const fit = D.courses.filter(c => !been.includes(c.k)).map(c => { const ways = plans(c, from, budget); return bad ? ways.sort((x, y) => x.walk - y.walk)[0] : ways[0] }).filter(Boolean);
-  const fresh = fit.filter(p => !recent.includes(p.c.k)), open = fresh.length ? fresh : fit, short = bad ? open.filter(p => p.walk <= 15) : [], pool = short.length ? short : open;
+  const fit = D.courses.filter(c => !been.includes(c.k)).map(c => { return prefer(plans(c, from, budget), bad, start).sort((x, y) => y.ai - x.ai || x.walk - y.walk)[0] }).filter(Boolean);
+  const fresh = fit.filter(p => !recent.includes(p.c.k)), open = fresh.length ? fresh : fit, pool = prefer(open, bad, start);
   // 출발지에서 가까운 동네(시간이 길수록 넓게) 중 함께 고른 AI 가 많은 절반에서, 날짜와 조건으로 정해지는 순서대로 하나
   const near = pool.sort((x, y) => x.go + x.back - y.go - y.back).slice(0, budget / 10), key = p => hash([day, name, budget, p.c.k].join());
-  const top = near.sort((x, y) => y.c.n - x.c.n || x.total - y.total).slice(0, Math.max(6, Math.ceil(near.length / 2))).sort((x, y) => key(x) - key(y));
+  const top = near.sort((x, y) => y.ai - x.ai || x.total - y.total).slice(0, Math.max(6, Math.ceil(near.length / 2))).sort((x, y) => key(x) - key(y));
   return { p: top[skip % (top.length || 1)] };
 }
 
@@ -66,7 +69,7 @@ async function show() {
   const [H, M] = ($('d').value || '11:30').split(':').map(Number), budget = +$('b').value, now = new Date(), start = H * 60 + M;
   const [wanted, no] = decodeURIComponent(location.hash.slice(1)).split('/'), forced = D.courses.find(c => c.k === wanted);
   const tomorrow = start < now.getHours() * 60 + now.getMinutes() - 5, air = weather(start, budget, tomorrow);
-  const picked = forced ? { p: { c: forced } } : choose(from, budget, name.replace(/역$/, ''), air && air.bad);
+  const picked = forced ? { p: { c: forced } } : choose(from, budget, name.replace(/역$/, ''), air && air.bad, start);
   let ways = picked.p ? plans(picked.p.c, from, budget) : [];
   if (forced && !ways.length) ways = plans(forced, from);
   const first = Math.max(0, ways.findIndex(w => w.i === (forced ? no - 1 : picked.p && picked.p.i))), p = ways[(first + alt) % ways.length];
@@ -89,6 +92,7 @@ async function show() {
   const walk = air ? `${air.text}. ${air.bad && !forced && p === ways[first] && p.walk <= 15 ? `그래서 밖에서 ${p.walk}분만 걷는 곳으로 골랐습니다.` : `밖에서 걷는 시간은 ${p.walk}분입니다.`} ` : `밖에서 걷는 시간은 ${p.walk}분입니다. `;
   say(`${walk}${day}${p.go + p.back ? `가는 데 ${p.go}분, 오는 데 ${p.back}분쯤.` : '출발지에서 바로 걸어갑니다.'}` + (forced ? (over > 0 ? ` 정한 시간보다 ${over}분 깁니다.` : '') : '') + stale);
   if (arrive % 1440 < 630 || arrive % 1440 > 1200) $('msg').textContent += ` ${clock(arrive)}에 도착하면 식당이 닫았을 수 있으니 먼저 확인하세요.`;
+  else if (p.late && arrive < 1020) $('msg').textContent += ' 고깃집은 오후 늦게 여는 곳이 많으니 먼저 확인하세요.';
   shown = p; act.hidden = false; lights();
   $('done').textContent = (store.get('been') || []).includes(p.c.k) ? '다녀온 표시 지우기' : '다녀왔어요';
   $('alt').hidden = ways.length < 2; $('alt').textContent = `이 동네 다른 가게 ${alt % ways.length + 1}/${ways.length}`;
