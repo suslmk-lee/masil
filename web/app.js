@@ -120,7 +120,7 @@ async function show() {
   shown = Object.assign(p, { forced, tomorrow, air, chosen: p === ways[first] }); act.hidden = false; lights(); paint();
   $('done').textContent = (store.get('been') || []).includes(p.c.k) ? '다녀온 표시 지우기' : '다녀왔어요';
   $('alt').hidden = ways.length < 2; $('alt').textContent = `이 동네 다른 가게 ${alt % ways.length + 1}/${ways.length}`;
-  $('bell').onclick = () => remind(p);
+  $('bell').onclick = () => remind(p); $('light').hidden = $('quick').hidden = false;
   if (!forced) { const seen = store.get('seen') || {}; seen[today()] = p.c.k; store.set('seen', Object.fromEntries(Object.entries(seen).slice(-14))) }
 }
 
@@ -131,7 +131,7 @@ function paint() {
   $('pick').querySelector('.trip').replaceChildren(clock(start), Object.assign(document.createElement('i'), { textContent: ' → ' }), Object.assign(document.createElement('strong'), { textContent: `${clock(start + p.total)} 귀가` }));
   // 마지막 걷기와 돌아오는 시간을 거꾸로 빼면 카페에서 일어나야 하는 시각
   const [cafe, off] = times.slice(-2).map(t => +t.dataset.off); p.leave = ret - p.back - (off - cafe - 40);
-  const box = $('pick').querySelector('.leave'); box.hidden = over > 0; box.firstElementChild.innerHTML = `늦어도 <b>${clock(p.leave + 1440)}</b>에는 일어나야 ${clock(ret)}까지 돌아옵니다.`;
+  const box = $('pick').querySelector('.leave'); box.hidden = over > 0; $('act').firstElementChild.hidden = over > 0; $('light').textContent = `탁자 등불 켜기 · ${clock(p.leave + 1440)}에 꺼짐`; box.firstElementChild.innerHTML = `늦어도 <b>${clock(p.leave + 1440)}</b>에는 일어나야 ${clock(ret)}까지 돌아옵니다.`;
   const stale = (Date.now() - new Date(D.week + 'T00:00+09:00')) / 864e5 > 14 ? ` 추천은 ${D.week} 주 측정이라 오래됐을 수 있습니다.` : '';
   const walk = air ? `${air.text}. ${air.bad && !p.forced && p.chosen && p.walk <= 15 ? `그래서 밖에서 ${p.walk}분만 걷는 곳으로 골랐습니다.` : `밖에서 걷는 시간은 ${p.walk}분입니다.`}` : `밖에서 걷는 시간은 ${p.walk}분입니다.`;
   const go = over > 0 ? `${clock(ret)}까지 돌아오기에는 ${over}분 모자랍니다.` : `${p.tomorrow ? '내일 ' : ''}늦어도 ${clock(start + budget - p.total)}에 나서면 됩니다.`;
@@ -156,11 +156,66 @@ function remind(p) {
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([text], { type: 'text/calendar' })), download: 'masil.ics' }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4);
 }
 
+// 탁자 등불: 켜진 동네의 노란 점이 화면을 채웠다가 일어날 시각까지 줄어들고, 꺼지면 열 걸음 걸을 때까지 소리를 낸다
+let lamp = null;
+const leaveAt = p => new Date().setHours(0, p.leave + (p.tomorrow || p.leave < mins('d') ? 1440 : 0), 0, 0);
+const trip = p => ({ name: dong(p.c), st: p.c.v[p.i].s[1], at: p.c.v[p.i].b, home: ret, begin: Date.now(), end: leaveAt(p) });
+async function light(t, quick) {
+  const box = $('lamp'), sound = window.AudioContext && new AudioContext(), real = t.end - Date.now();
+  if (quick) t = { ...t, begin: Date.now(), end: Date.now() + 1e4 }; else store.set('trip', t);
+  lamp = { t, quick, real, sound, steps: 0, out: false, seen: Date.now() + 5e3, mean: 9.8, last: 0 };
+  box.className = 'held'; box.showModal(); draw();
+  lamp.timer = setInterval(draw, 200);
+  // 아이폰은 눌렀을 때 물어봐야 움직임을 알려 준다. 안 되면 화면을 눌러 걸음을 센다
+  try { if (window.DeviceMotionEvent && DeviceMotionEvent.requestPermission) await DeviceMotionEvent.requestPermission() } catch {}
+  addEventListener('devicemotion', moved); awake();
+}
+async function awake() { try { if (lamp && !lamp.lock && !document.hidden) { lamp.lock = await navigator.wakeLock.request('screen'); lamp.lock.onrelease = () => { if (lamp) lamp.lock = null } } } catch {} }
+function draw() {
+  const { t, quick, real } = lamp, box = $('lamp'), now = Date.now(), r = Math.max(0, Math.min(1, (t.end - now) / (t.end - t.begin)));
+  if (lamp.out) return;
+  if (now >= t.end) return ring();
+  box.style.setProperty('--r', r); box.classList.toggle('held', now < lamp.seen);
+  box.querySelector('.lt').innerHTML = `<b>${hours(Math.ceil((quick ? real * r : t.end - now) / 6e4))}</b>${quick ? '10초 미리 보기' : `${clock(new Date(t.end).getHours() * 60 + new Date(t.end).getMinutes())}에 꺼집니다`}`;
+}
+function ring() {
+  lamp.out = true; $('lamp').className = 'out'; step(0);
+  const note = () => {
+    if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+    if (!lamp.sound) return;
+    [[660, 0], [880, .22]].forEach(([f, at]) => { const o = lamp.sound.createOscillator(), g = lamp.sound.createGain(), s = lamp.sound.currentTime + at; o.frequency.value = f; g.gain.setValueAtTime(.001, s); g.gain.exponentialRampToValueAtTime(.25, s + .03); g.gain.exponentialRampToValueAtTime(.001, s + .5); o.connect(g).connect(lamp.sound.destination); o.start(s); o.stop(s + .5) });
+  };
+  note(); lamp.bell = setInterval(note, 1800);
+}
+function step(n) {
+  const { t, quick } = lamp, box = $('lamp'); lamp.steps = Math.min(10, lamp.steps + n);
+  box.querySelectorAll('.steps i').forEach((e, i) => e.className = i < lamp.steps ? 'on' : '');
+  if (lamp.steps < 10) return box.querySelector('.lt').innerHTML = `<b>일어날 시각입니다</b>폰을 들고 ${10 - lamp.steps}걸음 걸으면 소리가 멈춥니다.`;
+  clearInterval(lamp.bell); box.className = 'out done';
+  box.querySelector('.lt').innerHTML = `<b>${t.st}으로</b>${quick ? '미리 보기가 끝났습니다.' : `지금 걸으면 ${clock(t.home)}까지 돌아옵니다.`}`;
+  $('walk').href = `https://map.kakao.com/link/to/${encodeURIComponent(t.st)},${t.at[1]},${t.at[0]}`;
+  if (!quick) store.set('trip', null);
+}
+// 놓여 있으면 빛만, 들면 남은 시간. 꺼진 뒤에는 걸음마다 몸이 오르내리는 것을 센다
+function moved(e) {
+  const a = e.accelerationIncludingGravity; if (!lamp || !a || a.x === null) return;
+  const g = Math.hypot(a.x, a.y, a.z), now = Date.now(), d = g - lamp.mean; lamp.mean += d * .1;
+  if (Math.abs(d) > .6) lamp.seen = now + 4e3;
+  if (lamp.out && lamp.steps < 10 && d > 1.3 && now - lamp.last > 320) { lamp.last = now; step(1) }
+}
+function dark() { if (!lamp) return; clearInterval(lamp.timer); clearInterval(lamp.bell); removeEventListener('devicemotion', moved); if (lamp.lock) lamp.lock.release(); if (lamp.sound) lamp.sound.close(); lamp = null; going() }
+// 카페에서 다시 열었을 때 이어서 켤 수 있게 남겨 둔 마실
+function going() {
+  const t = store.get('trip'), on = t && Date.now() < t.end; $('trip').hidden = !on;
+  if (on) $('trip').firstElementChild.innerHTML = `<b>${t.name}</b> 마실 중. ${clock(new Date(t.end).getHours() * 60 + new Date(t.end).getMinutes())}에 일어나야 합니다.`;
+}
+
 const redo = () => { if (location.hash) history.replaceState(null, '', location.pathname); skip = alt = 0; cur = null; show() };
-$('o').onchange = () => { here = null; store.set('from', $('o').value.trim()); location.hash ? show() : redo() };
+const habit = () => { const h = store.get('habit') || {}; h[new Date().getDay()] = { day: today(), from: here ? '' : $('o').value.trim(), ret }; store.set('habit', h) };
+$('o').onchange = () => { here = null; store.set('from', $('o').value.trim()); habit(); location.hash ? show() : redo() };
 $('o').onfocus = () => $('o').select();
 $('d').onchange = () => { live = false; redo() };
-$('r').onchange = () => { setReturn(mins('r')); redo() };
+$('r').onchange = () => { setReturn(mins('r')); habit(); redo() };
 $('now').onclick = () => { live = true; $('d').value = clock(nowMin()); if (left() > 600) setReturn(Math.ceil((nowMin() + 180) / 10) * 10); redo() };
 $('b').oninput = () => { if (!D) return; setReturn(Math.ceil((mins('d') + +$('b').value) / 5) * 5); lights() };
 $('map').onclick = e => {
@@ -186,7 +241,18 @@ $('loc').onclick = () => {
   say('위치를 확인하고 있습니다.');
   navigator.geolocation.getCurrentPosition(p => { here = [p.coords.longitude, p.coords.latitude]; $('o').value = '지금 있는 곳'; redo() }, () => say('위치를 받지 못했습니다. 역 이름을 넣어 주세요.', true), { timeout: 10000 });
 };
-addEventListener('hashchange', show);
+$('light').onclick = () => light(trip(shown));
+$('quick').onclick = () => light(trip(shown), true);
+$('trip').querySelector('.btn').onclick = () => light(store.get('trip'));
+$('trip').querySelector('.ln').onclick = () => { store.set('trip', null); going() };
+$('lamp').onclick = e => { if (!lamp || e.target.closest('a, button')) return; if (!lamp.out) lamp.seen = Date.now() + 4e3; else if (lamp.steps < 10) step(1) };
+$('off').onclick = () => $('lamp').close(); $('lamp').onclose = dark;
+$('tell').onclick = async () => {
+  const text = `${lamp.t.name}에서 이제 일어납니다. ${clock(lamp.t.home)}보다 조금 늦을 것 같아요.`;
+  try { if (navigator.share) await navigator.share({ text }); else { await navigator.clipboard.writeText(text); $('tell').textContent = '글을 복사했습니다' } } catch (e) { if (e.name !== 'AbortError') prompt('이 글을 복사하세요', text) }
+};
+document.addEventListener('visibilitychange', awake);
+addEventListener('hashchange', () => { if (!/^#(zero|wide|fresh|lampday)$/.test(location.hash)) show() });
 
 (async () => {
   // 점심 영업을 11시 반에 시작하는 식당이 많아 그 전이나 밤에 열면 11시 반에 나서는 것으로 둔다
@@ -194,7 +260,12 @@ addEventListener('hashchange', show);
   $('d').value = live ? clock(now) : '11:30';
   setReturn(live && old && old.day === today() && old.ret - now >= 90 ? old.ret : Math.ceil((mins('d') + 180) / 10) * 10);
   if (store.get('from')) $('o').value = store.get('from');
-  setInterval(tick, 5000); document.addEventListener('visibilitychange', tick);
+  // 매주 같은 요일의 약속(학원, 진료)은 지난번 그대로 둔다
+  const h = (store.get('habit') || {})[new Date().getDay()];
+  if (h && h.day !== today() && h.ret - mins('d') >= 90) { if (h.from) $('o').value = h.from; setReturn(h.ret); late = `지난 ${'일월화수목금토'[new Date().getDay()]}요일처럼 ${$('o').value}, ${clock(ret)}까지로 두었습니다. ` }
+  // 역 페이지에서 오면 그 역에서 나선다
+  const q = new URLSearchParams(location.search).get('from'); if (q) { $('o').value = q; late = '' }
+  going(); setInterval(tick, 5000); document.addEventListener('visibilitychange', tick);
   // 날씨는 있으면 쓰고, 늦거나 안 오면 없이 고른다. 정해지기 전에는 예시 동네를 가려 둔다
   say('오늘 날씨를 보고 동네를 고르는 중입니다.');
   const get = (url, opt) => fetch(url, opt).then(r => r.ok ? r.json() : null).catch(() => null);
