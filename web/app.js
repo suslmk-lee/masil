@@ -312,6 +312,8 @@ function dark() { if (!lamp) return; clearInterval(lamp.timer); clearInterval(la
   // 등불을 켜 둔 사이에 마실이 끝났거나 다른 탭에서 그만뒀다
   if (!end && was && !trip()) { quit(true); return redo() }
   if (!end && stale && trip()) { resume(trip()); return show() }
+  // 다른 탭에서 다른 동네로 나섰으면 그 동네를 다녀왔는지 묻는다
+  if (end && stale && shown && t.k !== shown.c.k) { ended = false; going(); return redo() }
   if (end) { if (stale) setReturn(t.home); $('done').hidden = false; $('act').firstElementChild.hidden = true; $('pick').querySelector('.leave').hidden = true; say(`${clock(ret)}까지 돌아가는 길입니다. ‘다녀왔어요’를 누르면 지도에 파란 점으로 남습니다.`) } }
 // 카페에서 다시 열었을 때 이어서 켤 수 있게 남겨 둔 마실
 function going() {
@@ -389,7 +391,7 @@ $('share').onclick = async () => {
 };
 // 위치는 늦게 올 수 있다. 그사이 역을 고르거나 나섰으면 버린다
 let seek = 0;
-const settle = () => { seek++; if (shown && $('msg').textContent === '위치를 확인하고 있습니다.') { seat(); paint() } };
+const settle = () => { seek++; if (shown && /^(위치를|이 브라우저는)/.test($('msg').textContent)) { seat(); paint() } };
 $('loc').onclick = () => {
   const mine = ++seek;
   if (!navigator.geolocation) return seat(true), say('이 브라우저는 위치를 알려 주지 않습니다. 역 이름을 넣어 주세요.', true);
