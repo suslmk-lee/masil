@@ -70,7 +70,7 @@ def shops(cat, gu):
     for r in d['responses']:
         for e in r['entities']:
             if e['role'] != 'answer': continue
-            s = out.setdefault(e['id'], {'name': e['name'], 'slug': e['slug'], 'ais': set(), 'addr': None, 'texts': []})
+            s = out.setdefault(e['id'], {'id': e['id'], 'name': e['name'], 'slug': e['slug'], 'ais': set(), 'addr': None, 'texts': []})
             s['ais'].add(r['model_id']); s['texts'].append((r['model_id'], r['response_text'] or '')); s['addr'] = s['addr'] or near_addr(r['response_text'] or '', e['name'], [x['name'] for x in r['entities']])
     return list(out.values())
 

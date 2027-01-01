@@ -58,7 +58,9 @@ async function show() {
     const r = await fetch(p.c.p + (p.i ? `${p.i + 1}.html` : '') + `?${V}`); if (!r.ok) throw 0;
     const doc = new DOMParser().parseFromString(await r.text(), 'text/html');
     if (mine !== turn) return;
-    $('pick').replaceChildren(document.adoptNode(doc.querySelector('article'))); $('pick').hidden = false;
+    const art = document.adoptNode(doc.querySelector('article'));
+    art.querySelectorAll('a[href^="../../"]').forEach(a => a.setAttribute('href', a.getAttribute('href').slice(6)));
+    $('pick').replaceChildren(art); $('pick').hidden = false;
   } catch { if (mine === turn) { $('pick').hidden = true; say('동네 정보를 불러오지 못했습니다. 연결을 확인하고 다시 열어 주세요.', true) } return } finally { clearTimeout(slow) }
   const arrive = start + p.go;
   $('pick').querySelectorAll('time').forEach(t => t.textContent = clock(arrive + +t.dataset.off));

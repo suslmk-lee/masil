@@ -55,3 +55,10 @@ footer { margin-top: 60px; padding-top: 18px; padding-bottom: 44px; font-size: 1
 main > article { margin-top: 20px } main > article li { grid-template-columns: 30px minmax(0, 1fr) } main > article li::before { left: 12px } main > article time { display: none } main > article li i, main > article li .no { grid-column: 1 } main > article li > div { grid-column: 2 }
 .alts { margin: 0; padding: 0; list-style: none } .alts li { border-top: 1px solid var(--rule); padding: 8px 0 }
 .wait #pick { visibility: hidden }
+h3 a { color: inherit; text-decoration-color: var(--rule); text-decoration-thickness: 2px } h3 a:hover { color: var(--blue) }
+.stop .src { margin: 0 0 12px }
+/* 가게 페이지 */
+h1.big { font-size: clamp(34px, 10vw, 60px); font-weight: 800; line-height: 1.1; letter-spacing: -.035em; color: var(--ink); margin: 2px 0 8px } main > .ad:first-child { margin-top: 24px } .big ~ section:first-of-type { margin-top: 32px }
+.rec { list-style: none; margin: 14px 0 0; padding: 0 } .rec li { display: grid; grid-template-columns: 8.2em auto 1fr; gap: 14px; align-items: center; padding: 8px 0; border-top: 1px solid var(--rule); font-variant-numeric: tabular-nums } .wk { display: flex; gap: 6px } .wk i { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--rule) } .wk .on { background: var(--line); border-color: var(--line) }
+/* 휴대폰: 버튼은 두 칸씩 맞추고, 다음에 할 일은 한 줄을 다 쓴다 */
+@media (max-width: 559px) { .act:not([hidden]) { display: grid; grid-template-columns: 1fr 1fr } .act button { justify-content: center; padding: 9px 6px; white-space: nowrap } .side .btn, .use .btn { display: flex; justify-content: center; min-height: 52px; font-size: 18px } }
