@@ -93,7 +93,7 @@ table { width: 100%; border-collapse: collapse; margin: 0 0 12px; font-size: 15p
 /* 여는 장면 */
 #dawn { display: none } .intro #dawn { display: block; position: fixed; inset: 0; z-index: 9; overflow: hidden; cursor: pointer; animation: lift 0s 12s forwards } @keyframes lift { to { visibility: hidden } }
 #dawn i { position: absolute; left: 50%; top: 50%; width: 150vmax; height: 150vmax; margin: -75vmax; border-radius: 50%; background: var(--line) }
-#dawn p { position: absolute; left: 24px; right: 24px; top: 44%; transform: translateY(-50%); margin: 0; text-align: center; font-size: 18px } #dawn b { display: block; font-size: clamp(40px, 12vw, 84px); font-weight: 800; line-height: 1.15; letter-spacing: -.045em; margin-bottom: 12px }
+#dawn p { position: absolute; left: 24px; right: 24px; top: 44%; transform: translateY(-50%); margin: 0; text-align: center; font-size: 18px } #dawn b { display: block; font-size: clamp(34px, min(12vw, 14vh), 84px); font-weight: 800; line-height: 1.15; letter-spacing: -.045em; margin-bottom: 12px }
 .rise #dawn i { transition: transform 1.1s cubic-bezier(.6, 0, .2, 1) } .rise #dawn p { opacity: 0; transition: opacity .25s }
 #act #msg { margin: 10px 0 4px } .lit .ln { display: flex; margin: 0 auto } .lit .btn { margin-bottom: 0 }
 /* 밥과 커피 / 커피만: 지도 왼쪽 위 빈 곳 */
@@ -110,3 +110,4 @@ form input:disabled { color: var(--ink); -webkit-text-fill-color: var(--ink); op
 #picks { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; min-height: 108px; margin-top: 22px } #picks button { background: var(--ink); border-color: var(--ink); color: #fff; font-size: clamp(19px, 6.1vw, 24px); font-weight: 800; min-height: 60px; padding: 8px clamp(8px, 3vw, 14px); font-variant-numeric: tabular-nums } #picks small { flex-basis: 100%; font-size: 16px } #picks button:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px }
 summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; gap: 10px } summary::after { content: "펼치기"; font-size: 15px; color: var(--blue); text-decoration: underline; text-underline-offset: 4px } [open] > summary::after { content: "접기" } summary h2 { margin: 0 } #names summary::after { content: none }
 @media (max-width: 559px) { .plate { margin-top: -8px } .plate h2 { margin-bottom: 8px } }
+#dawn:focus { outline: none } @media (max-height: 440px) { #dawn p { top: 50% } #picks { margin-top: 10px; min-height: 90px } }
