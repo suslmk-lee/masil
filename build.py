@@ -222,7 +222,7 @@ def page(title, desc, body, up='', path='', script='', file=''):
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M1 3h10l4 5-4 5H1z' fill='%230a4a9c'/%3E%3C/svg%3E"><link rel="stylesheet" href="{up}{asset("style.css")}"></head><body>
 <header><a href="{up or './'}">마실</a></header><main>{body}</main>
 <footer><p><b>출처: <a href="https://www.genrank.com/ko-kr">GenRank.com</a></b>. AI가 답변에서 이름을 꺼낸 가게이며, 맛이나 품질의 순위가 아닙니다.</p>
-<p>가게 위치는 소상공인시장진흥공단 상가정보(2026년 9월), 역 위치는 서울교통공사와 국가철도공단 자료입니다. 그 뒤 문을 닫거나 옮긴 가게가 있을 수 있으니 나서기 전에 확인하세요. 날씨는 <a href="https://open-meteo.com/">Open-Meteo</a>의 서울시청 기준 예보입니다.</p></footer>{script}</body></html>'''
+<p>가게 위치는 소상공인시장진흥공단 상가정보(2026년 9월), 역 위치와 지하철 시간은 서울교통공사와 국가철도공단 자료로 계산한 것이며 배차와 혼잡에 따라 달라집니다. 그 뒤 문을 닫거나 옮긴 가게가 있을 수 있으니 나서기 전에 확인하세요. 날씨는 <a href="https://open-meteo.com/">Open-Meteo</a>의 서울시청 기준 예보입니다.</p></footer>{script}</body></html>'''
 
 def asset(f):
     """내용이 바뀌면 주소도 바뀌어 브라우저가 옛 파일을 쓰지 않는다."""
@@ -254,7 +254,7 @@ def main():
             body = f'''<h1 class="sr">{h(t)}</h1>{article(x, week, dots, ask)}<p class="use"><a class="btn" href="../../#{x['gu']}-{quote(x['dong'])}{f'/{i + 1}' if i else ''}">내 출발지에서 귀가 시각 계산</a></p>''' + (f'<section><h2>{h(x["dong"])}의 다른 가게</h2><ul class="alts">{more}</ul></section>' if more else '') + (f'<section><h2>{GU[c["gu"]]}의 다른 동네</h2><p class="list">{others}</p></section>' if others else '')
             pages.append(body)
             write(f'site/{path}{file(i) if i else "index.html"}', page(t, f"{x['a'][0]}에서 내려 {x['food']['name']}에서 밥 먹고 {x['cafe']['name']}에서 커피 마시고 돌아오는 길. 걷는 시간 {sum(minutes(x)[0])}분.", body, '../../', path, file=file(i) if i else ''))
-        data.append(dict(k=f"{c['gu']}-{c['dong']}", p=path, g=spot(c['cafe']['xy']), v=[dict(a=x['a'][1], b=x['b'][1], m=minutes(x)[1], w=sum(minutes(x)[0]), n=x['ais'], late=int(bool(LATE_KIND.search(x['food']['kind'] or '')))) for x in vs]))
+        data.append(dict(k=f"{c['gu']}-{c['dong']}", p=path, g=spot(c['cafe']['xy']), v=[dict(a=x['a'][1], b=x['b'][1], s=[x['a'][0], x['b'][0]], m=minutes(x)[1], w=sum(minutes(x)[0]), n=x['ais'], late=int(bool(LATE_KIND.search(x['food']['kind'] or '')))) for x in vs]))
     for slug, (s, trips) in shops.items():
         p = f'shop/{slug}/'; cat = '카페' if s['cat'] == 'cafes' else '식당'; n = sum(v[0] for v in said[s['cat'], s['id']].values())
         pics.append((f'site/{p}og.png', s['name'], f"{GU[s['gu']]} {s['dong'] or ''} {cat}", [f"AI가 4주 동안 {n}번 꺼낸 {cat}", f"추천한 AI: {', '.join(s['ais'])}"]))
@@ -263,12 +263,12 @@ def main():
     first = max((vs[0] for vs in C), key=lambda c: (c['ais'], -sum(c['legs'])))
     opts = ''.join(f'<option value="{h(s[0])}">' for s in stations)
     listing = ''.join(f'<p class="list"><b>{GU[g]}</b><span>' + ' '.join(f'<a href="{g}/{quote(c["dong"])}/">{h(c["dong"])}</a>' for c in cs) + '</span></p>' for g, cs in by.items())
-    fact = facts(said); title, desc = '마실: 걸어서 다녀올 오늘의 서울 동네', f'출발역과 남는 시간을 넣으면 걸어서 밥 먹고 커피 마시고 올 서울 동네를 하루 한 곳 골라 줍니다. AI 여섯 곳이 추천한 가게로 이은 {len(C)}개 동네.'
-    body = f'''<h1>몇 시간 비었을 때 걸어서 다녀올 동네</h1>
-<div class="top"><form id="f"><label><input id="o" list="st" value="시청역" autocomplete="off" aria-label="출발역">에서</label> <label><input id="d" type="time" aria-label="나서는 시각">에 나가</label> <label for="b"><output id="bt" for="b">3시간</output> 안에 돌아오기</label><datalist id="st">{opts}</datalist></form>
-<button type="button" id="loc">지금 있는 곳에서 출발</button>
+    fact = facts(said); title, desc = '마실: 돌아올 시각까지 걸어서 다녀올 서울 동네', f'데리러 갈 시각, 기차 시각처럼 돌아올 시각을 정하면 그때까지 밥 먹고 커피 마시고 올 수 있는 서울 동네만 켜집니다. AI 여섯 곳이 추천한 가게로 이은 {len(C)}개 동네.'
+    body = f'''<h1>돌아올 시각이 정해진 날, 걸어서 다녀올 동네</h1>
+<div class="top"><form id="f"><label><input id="o" list="st" value="시청역" autocomplete="off" aria-label="출발역">에서</label> <label><input id="d" type="time" aria-label="나서는 시각">에 나가</label> <label><input id="r" type="time" aria-label="돌아올 시각">까지 돌아오기</label><datalist id="st">{opts}</datalist></form>
+<p class="bar"><button type="button" id="loc">지금 있는 곳에서 출발</button><button type="button" id="now" hidden>지금 나서기</button></p>
 <div id="seoul"><svg id="map" viewBox="0 12 {MW} {MH - 24}" role="img" aria-label="정한 시간 안에 다녀올 수 있는 동네를 켠 서울 지도"><image href="{{seoul}}" width="{MW}" height="{MH}"/><g id="lamps"></g><path id="home" d="M-6-6h12v12h-12z"/><text id="name"></text></svg>
-<div class="dial"><p id="count"></p><input type="range" id="b" min="120" max="300" step="10" value="180" aria-label="쓸 수 있는 시간"><p id="next"></p></div></div>
+<div class="dial"><p id="count"></p><input type="range" id="b" min="90" max="360" value="180" aria-label="돌아올 시각까지 남은 시간"><p id="next"></p></div></div>
 <p id="msg" role="status" aria-live="polite"></p></div><script>document.documentElement.classList.add("wait")</script><div id="pick">{article(first, week, dots, ask, '')}</div>
 <p class="act" id="act" hidden><button type="button" id="alt">이 동네 다른 가게</button><button type="button" id="skip">오늘은 여기 말고</button><button type="button" id="done">다녀왔어요</button><button type="button" id="share">보내기</button></p><p id="been" role="status"></p>
 <section><h2>여섯 AI가 입을 모은 식당은 {fact['dining'][1] or '한'} 곳{'입니다' if fact['dining'][1] else '도 없습니다'}</h2><p>‘성수 맛집 추천해 줘’처럼 서울 {len(GU)}개 지역의 맛집과 카페를 AI 여섯 곳에 4주 동안 매주 물은 기록을 셌습니다. 이름이 나온 식당 {fact['dining'][0]:,}곳 가운데 여섯 AI가 모두 꺼낸 곳은 {fact['dining'][1]}곳, 카페는 {fact['cafes'][0]:,}곳 가운데 {fact['cafes'][1]}곳입니다.</p>
@@ -280,8 +280,9 @@ def main():
     og.seoul('site/seoul.png', map(spot, dots), MW, MH)
     with open('site/seoul.png', 'rb') as f: body = body.replace('{seoul}', 'seoul.png?' + hashlib.md5(f.read()).hexdigest()[:8])
     with ProcessPoolExecutor(4) as pool: list(pool.map(og.draw, *zip(*pics)))
-    og.draw('site/og.png', '오늘의 동네', '몇 시간 비었을 때 걸어서 다녀올 서울', ['역에서 내려', '밥 먹고 커피 마시고', '제시간에 돌아오기'])
-    out = json.dumps(dict(week=week, box=[*BOX, MW, MH], stations={s[0]: s[1] for s in stations}, courses=data), ensure_ascii=False, separators=(',', ':'))
+    og.draw('site/og.png', '오늘의 동네', '돌아올 시각까지 걸어서 다녀올 서울', ['역에서 내려', '밥 먹고 커피 마시고', '제시간에 돌아오기'])
+    with open('subway.json', encoding='utf8') as f: net = json.load(f)
+    out = json.dumps(dict(week=week, net=net, box=[*BOX, MW, MH], stations={s[0]: s[1] for s in stations}, courses=data), ensure_ascii=False, separators=(',', ':'))
     write('site/data.json', out)
     # 새 코드가 브라우저에 남은 옛 자료와 섞이지 않게 자료에도 판 번호를 붙인다
     ver = hashlib.md5((out + body + str(pages)).encode()).hexdigest()[:8]
