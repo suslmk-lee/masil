@@ -14,13 +14,14 @@ function plans(c, from, limit = Infinity) {
   return c.v.map((v, i) => { const go = ride(dist(from, v.a)), back = ride(dist(v.b, from)); return { c, i, go, back, total: go + v.m + back } }).filter(p => p.total <= limit);
 }
 
-function choose(from, budget) {
+function choose(from, budget, name) {
   const been = store.get('been') || [], seen = store.get('seen') || {}, day = today();
   const recent = Object.entries(seen).filter(([d]) => d !== day).map(([, k]) => k);
   const fit = D.courses.filter(c => !been.includes(c.k)).map(c => plans(c, from, budget)[0]).filter(Boolean);
-  const fresh = fit.filter(p => !recent.includes(p.c.k)), pool = (fresh.length ? fresh : fit).sort((x, y) => y.c.n - x.c.n || x.total - y.total);
-  // 함께 고른 AI 가 많은 절반에서, 날짜로 정해지는 순서대로 하나
-  const top = pool.slice(0, Math.max(10, Math.ceil(pool.length / 2))).sort((x, y) => hash(day + x.c.k) - hash(day + y.c.k));
+  const fresh = fit.filter(p => !recent.includes(p.c.k)), pool = fresh.length ? fresh : fit;
+  // 출발지에서 가까운 동네(시간이 길수록 넓게) 중 함께 고른 AI 가 많은 절반에서, 날짜와 조건으로 정해지는 순서대로 하나
+  const near = pool.sort((x, y) => x.go + x.back - y.go - y.back).slice(0, budget / 10), key = p => hash([day, name, budget, p.c.k].join());
+  const top = near.sort((x, y) => y.c.n - x.c.n || x.total - y.total).slice(0, Math.max(6, Math.ceil(near.length / 2))).sort((x, y) => key(x) - key(y));
   return { fit, p: top[skip % (top.length || 1)] };
 }
 
@@ -31,7 +32,7 @@ async function show() {
   if (!from) { $('pick').hidden = true; return say(`‘${name}’은 역 목록에 없습니다. 수도권 전철역 이름으로 넣어 주세요. 경의중앙선에만 있는 역은 아직 없습니다.`, true) }
   const [H, M] = ($('d').value || '11:00').split(':').map(Number), budget = +$('b').value, now = new Date(), start = H * 60 + M;
   const [wanted, no] = decodeURIComponent(location.hash.slice(1)).split('/'), forced = D.courses.find(c => c.k === wanted);
-  const picked = forced ? { fit: [], p: { c: forced } } : choose(from, budget), { fit } = picked;
+  const picked = forced ? { fit: [], p: { c: forced } } : choose(from, budget, name.replace(/역$/, '')), { fit } = picked;
   let ways = picked.p ? plans(picked.p.c, from, budget) : [];
   if (forced && !ways.length) ways = plans(forced, from);
   const first = Math.max(0, ways.findIndex(w => w.i === no - 1)), p = ways[(first + alt) % ways.length];
