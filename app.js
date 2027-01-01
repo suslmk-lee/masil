@@ -1,5 +1,5 @@
 const $ = id => document.getElementById(id), store = { get: k => { try { return JSON.parse(localStorage.getItem(k)) } catch { return null } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch {} } };
-let D, here = null, skip = 0, alt = 0, shown = null, turn = 0;
+let D, sky = null, here = null, skip = 0, alt = 0, shown = null, turn = 0;
 
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}` };
 const dist = (a, b) => { const r = Math.PI / 180, x = (a[0] - b[0]) * r * Math.cos((a[1] + b[1]) / 2 * r), y = (a[1] - b[1]) * r; return 6371000 * Math.hypot(x, y) };
@@ -11,16 +11,31 @@ const say = (t, bad) => { $('msg').textContent = t; $('msg').className = bad ? '
 
 // 시간 안에 되는 코스들. 모두 넘치면 limit 없이 부를 때만 돌려준다
 function plans(c, from, limit = Infinity) {
-  return c.v.map((v, i) => { const go = ride(dist(from, v.a)), back = ride(dist(v.b, from)); return { c, i, go, back, total: go + v.m + back } }).filter(p => p.total <= limit);
+  return c.v.map((v, i) => { const go = ride(dist(from, v.a)), back = ride(dist(v.b, from)); return { c, i, go, back, walk: v.w, total: go + v.m + back } }).filter(p => p.total <= limit);
 }
 
-function choose(from, budget) {
+// 나서서 돌아올 때까지의 예보. 가게 안은 실내이니, 궂으면 바깥에서 걷는 시간을 줄인다
+function weather(start, budget, tomorrow) {
+  if (!sky) return null;
+  const a = Math.floor(start / 60) + (tomorrow ? 24 : 0), cut = k => sky[k].slice(a, a + Math.ceil(budget / 60) + 1).filter(v => v !== null);
+  const feel = cut('apparent_temperature'), code = cut('weather_code'), rain = Math.max(...cut('precipitation_probability')), wet = Math.max(...cut('precipitation'));
+  if (!feel.length || !code.length) return null;
+  const low = Math.round(Math.min(...feel)), high = Math.round(Math.max(...feel)), day = tomorrow ? '내일' : '오늘';
+  if ((rain >= 60 || wet >= .5) && code.some(c => c >= 71 && c <= 77 || c === 85 || c === 86)) return { bad: true, text: `${day} 이 시간엔 눈 예보` };
+  if (rain >= 60 || wet >= .5) return { bad: true, text: `${day} 이 시간엔 비 예보` };
+  if (low <= -10) return { bad: true, text: `${day} 체감 ${low}도` };
+  if (high >= 33) return { bad: true, text: `${day} 체감 ${high}도` };
+  return { bad: false, text: `${day} 체감 ${low === high ? low : `${low}~${high}`}도, 비 소식 없음` };
+}
+
+function choose(from, budget, name, bad) {
   const been = store.get('been') || [], seen = store.get('seen') || {}, day = today();
   const recent = Object.entries(seen).filter(([d]) => d !== day).map(([, k]) => k);
-  const fit = D.courses.filter(c => !been.includes(c.k)).map(c => plans(c, from, budget)[0]).filter(Boolean);
-  const fresh = fit.filter(p => !recent.includes(p.c.k)), pool = (fresh.length ? fresh : fit).sort((x, y) => y.c.n - x.c.n || x.total - y.total);
-  // 함께 고른 AI 가 많은 절반에서, 날짜로 정해지는 순서대로 하나
-  const top = pool.slice(0, Math.max(10, Math.ceil(pool.length / 2))).sort((x, y) => hash(day + x.c.k) - hash(day + y.c.k));
+  const fit = D.courses.filter(c => !been.includes(c.k)).map(c => { const ways = plans(c, from, budget); return bad ? ways.sort((x, y) => x.walk - y.walk)[0] : ways[0] }).filter(Boolean);
+  const fresh = fit.filter(p => !recent.includes(p.c.k)), open = fresh.length ? fresh : fit, short = bad ? open.filter(p => p.walk <= 15) : [], pool = short.length ? short : open;
+  // 출발지에서 가까운 동네(시간이 길수록 넓게) 중 함께 고른 AI 가 많은 절반에서, 날짜와 조건으로 정해지는 순서대로 하나
+  const near = pool.sort((x, y) => x.go + x.back - y.go - y.back).slice(0, budget / 10), key = p => hash([day, name, budget, p.c.k].join());
+  const top = near.sort((x, y) => y.c.n - x.c.n || x.total - y.total).slice(0, Math.max(6, Math.ceil(near.length / 2))).sort((x, y) => key(x) - key(y));
   return { fit, p: top[skip % (top.length || 1)] };
 }
 
@@ -31,10 +46,11 @@ async function show() {
   if (!from) { $('pick').hidden = true; return say(`‘${name}’은 역 목록에 없습니다. 수도권 전철역 이름으로 넣어 주세요. 경의중앙선에만 있는 역은 아직 없습니다.`, true) }
   const [H, M] = ($('d').value || '11:00').split(':').map(Number), budget = +$('b').value, now = new Date(), start = H * 60 + M;
   const [wanted, no] = decodeURIComponent(location.hash.slice(1)).split('/'), forced = D.courses.find(c => c.k === wanted);
-  const picked = forced ? { fit: [], p: { c: forced } } : choose(from, budget), { fit } = picked;
+  const tomorrow = start < now.getHours() * 60 + now.getMinutes() - 5, air = weather(start, budget, tomorrow);
+  const picked = forced ? { fit: [], p: { c: forced } } : choose(from, budget, name.replace(/역$/, ''), air && air.bad), { fit } = picked;
   let ways = picked.p ? plans(picked.p.c, from, budget) : [];
   if (forced && !ways.length) ways = plans(forced, from);
-  const first = Math.max(0, ways.findIndex(w => w.i === no - 1)), p = ways[(first + alt) % ways.length];
+  const first = Math.max(0, ways.findIndex(w => w.i === (forced ? no - 1 : picked.p && picked.p.i))), p = ways[(first + alt) % ways.length];
   if (!p) { $('pick').hidden = true; return say(budget < 300 ? '이 시간 안에 다녀올 새 동네가 없습니다. 시간을 늘려 보세요.' : '이 출발지에서 다녀올 새 동네가 없습니다. 다른 역으로 바꿔 보세요.', true) }
   const slow = setTimeout(() => say('동네를 불러오는 중입니다. 조금 걸리고 있어요.'), 1500);
   try {
@@ -47,12 +63,13 @@ async function show() {
   $('pick').querySelectorAll('time').forEach(t => t.textContent = clock(arrive + +t.dataset.off));
   $('pick').querySelector('.trip').replaceChildren(clock(start), Object.assign(document.createElement('i'), { textContent: ' → ' }), Object.assign(document.createElement('strong'), { textContent: `${clock(start + p.total)} 귀가` }));
   $('pick').querySelector('.plate').after(act);
-  const day = start < now.getHours() * 60 + now.getMinutes() - 5 ? '내일 나서는 일정입니다. ' : '', over = p.total - budget;
+  const day = tomorrow ? '내일 나서는 일정입니다. ' : '', over = p.total - budget;
   const stale = (Date.now() - new Date(D.week + 'T00:00+09:00')) / 864e5 > 14 ? ` 추천은 ${D.week} 주 측정이라 오래됐을 수 있습니다.` : '';
-  say(`${day}가는 데 ${p.go}분, 오는 데 ${p.back}분쯤.` + (forced ? (over > 0 ? ` 정한 시간보다 ${over}분 깁니다.` : '') : ` 다녀올 수 있는 ${fit.length}곳 중 오늘의 한 곳입니다.`) + stale);
+  const walk = air ? `${air.text}. ${air.bad && !forced && p === ways[first] && p.walk <= 15 ? `그래서 밖에서 ${p.walk}분만 걷는 곳으로 골랐습니다.` : `밖에서 걷는 시간은 ${p.walk}분입니다.`} ` : `밖에서 걷는 시간은 ${p.walk}분입니다. `;
+  say(`${walk}${day}${p.go + p.back ? `가는 데 ${p.go}분, 오는 데 ${p.back}분쯤.` : '출발지에서 바로 걸어갑니다.'}` + (forced ? (over > 0 ? ` 정한 시간보다 ${over}분 깁니다.` : '') : ` 다녀올 수 있는 ${fit.length}곳 중 오늘의 한 곳입니다.`) + stale);
   if (arrive % 1440 < 630 || arrive % 1440 > 1200) $('msg').textContent += ` ${clock(arrive)}에 도착하면 식당이 닫았을 수 있으니 먼저 확인하세요.`;
   shown = p; act.hidden = false;
-  $('alt').hidden = ways.length < 2; $('alt').textContent = `이 동네 다른 가게 ${ways.indexOf(p) + 1}/${ways.length}`;
+  $('alt').hidden = ways.length < 2; $('alt').textContent = `이 동네 다른 가게 ${alt % ways.length + 1}/${ways.length}`;
   if (!forced) { const seen = store.get('seen') || {}; seen[today()] = p.c.k; store.set('seen', Object.fromEntries(Object.entries(seen).slice(-14))) }
 }
 
@@ -83,5 +100,7 @@ addEventListener('hashchange', show);
   if (store.get('budget')) $('b').value = store.get('budget');
   const slow = setTimeout(() => say('동네 목록을 불러오는 중입니다.'), 1500);
   try { const r = await fetch('data.json'); if (!r.ok) throw 0; D = await r.json() } catch { return say('동네 목록을 불러오지 못해 예시 동네를 보여 드립니다. 새로 고쳐 주세요.', true) } finally { clearTimeout(slow) }
+  // 날씨는 있으면 쓰고, 늦거나 안 오면 없이 고른다
+  try { const r = await fetch('https://api.open-meteo.com/v1/forecast?latitude=37.5665&longitude=126.978&hourly=apparent_temperature,precipitation_probability,precipitation,weather_code&timezone=Asia%2FSeoul&forecast_days=3', { signal: AbortSignal.timeout(2500) }); if (r.ok) sky = (await r.json()).hourly } catch {}
   show();
 })();
