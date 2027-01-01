@@ -134,16 +134,23 @@ def drawing(c, dots):
     mx, my = dist((x0, y0), (x1, y0)), dist((x0, y0), (x0, y1)); k = min(260 / max(mx, 1), 190 / max(my, 1), 1.2)
     P = lambda p: (W / 2 + (dist((x0, p[1]), p) - mx / 2) * k, H / 2 - 12 - (dist((p[0], y0), p) - my / 2) * k)
     xy = [P(p[1]) for p in pts]; route = xy + ([xy[0]] if len(pts) == 3 else [])
-    line = 'M' + 'L'.join(f'{x:.1f} {y:.1f}' for x, y in route); marks, used = '', []
+    line = 'M' + 'L'.join(f'{x:.1f} {y:.1f}' for x, y in route); marks = ''
     kx, ky = dist((x0, y0), (x0 + .01, y0)) * 100 * k, dist((x0, y0), (x0, y0 + .01)) * 100 * k; ox, oy = P((x0, y0))
     seen = [(round(ox + (x - x0) * kx), round(oy - (y - y0) * ky)) for x, y in dots if abs(x - x0) < .03 and abs(y - y0) < .03]
     seen = [p for p in seen if 0 <= p[0] <= W and 0 <= p[1] <= H]; shops = ''.join(f'M{x} {y}h0' for x, y in sorted(set(seen)))
-    for i, ((n, _, t), (x, y)) in sorted(enumerate(zip(pts, xy)), key=lambda p: p[1][1][1]):
-        ty = y + 5
-        while any(abs(ty - u) < 19 for u in used): ty += 5
-        used.append(ty); left = x > W / 2; tx = x - 17 if left else x + 17; n = n if len(n) < 13 else n[:12] + '…'
+    # 이름은 오른쪽, 왼쪽, 아래, 위 가운데 다른 점이나 이름과 가장 덜 겹치는 자리에 놓는다
+    size = lambda s: sum(15 if c > '\u1100' else 8.5 for c in s); hit = lambda a, b: max(0, min(a[2], b[2]) - max(a[0], b[0])) * max(0, min(a[3], b[3]) - max(a[1], b[1]))
+    boxes = [(x - 12, y - 12, x + 12, y + 12) for x, y in xy] + [(0, H - 26, 30 + 130, H)]
+    line_at = [(p[0] + (q[0] - p[0]) * i / 12, p[1] + (q[1] - p[1]) * i / 12) for p, q in zip(route, route[1:]) for i in range(13)]
+    for i, ((n, _, t), (x, y)) in enumerate(zip(pts, xy)):
+        n = n if len(n) < 13 else n[:12] + '…'; w = size(n); best = None
+        for tx, ty, anchor, x0_ in ((x + 17, y + 5, 'start', x + 17), (x - 17, y + 5, 'end', x - 17 - w), (x, y + 30, 'middle', x - w / 2), (x, y - 18, 'middle', x - w / 2)):
+            box = (x0_, ty - 14, x0_ + w, ty + 4); out = max(0, 4 - box[0]) + max(0, box[2] - W + 4) + max(0, 4 - box[1])
+            bad = sum(hit(box, b) for b in boxes) + out * 40 + 12 * sum(box[0] < a < box[2] and box[1] < b < box[3] for a, b in line_at)
+            if best is None or bad < best[0]: best = bad, tx, ty, anchor, box
+        _, tx, ty, anchor, box = best; boxes.append(box)
         marks += f'<g data-p="{i}">' + (f'<rect x="{x-9:.1f}" y="{y-9:.1f}" width="18" height="18" class="st"/>' if t == 's' else f'<circle cx="{x:.1f}" cy="{y:.1f}" r="11" class="sp"/><text x="{x:.1f}" y="{y+5:.1f}" class="no">{t}</text>')
-        marks += f'<text x="{tx:.1f}" y="{ty:.1f}" text-anchor="{"end" if left else "start"}" class="nm">{h(n)}</text></g>'
+        marks += f'<text x="{tx:.1f}" y="{ty:.1f}" text-anchor="{anchor}" class="nm">{h(n)}</text></g>'
     m = next(m for m in (500, 200, 100, 50) if m * k <= 130 or m == 50)
     return (f'<svg viewBox="0 0 {W} {H}" role="img" aria-label="{h(" → ".join(p[0] for p in pts))} 위치 그림"><path d="{shops}" class="dt"/><path d="{line}" class="rt" pathLength="1"/>{marks}'
             f'<path d="M16 {H-14}v5h{m*k:.1f}v-5" class="sc"/><text x="{22+m*k:.1f}" y="{H-8}" class="sl">{m}m</text></svg>'), len(seen)
@@ -169,7 +176,7 @@ def facts(said):
 
 def spoken():
     """이번 주 답에서 줄, 영업시간, 돌아오는 시간을 말한 답을 센다. 질문별 표에도 쓴다."""
-    say = {'줄이나 대기': r'웨이팅|대기(?!업)|줄\s?(을 서|서|이 길|이 긴)', '영업시간이나 휴무': r'영업\s?시간|휴무', '돌아오는 시간': r'돌아오|돌아가|귀가|막차|왕복'}
+    say = {'줄이나 대기': r'웨이팅|대기(?!업)|줄\s?(을 서|서|이 길|이 긴)', '영업 여부나 시간': r'영업(?!해 온)|휴무|24\s?시간|운영\s?시간|쉬는\s?시간|(?<!점심시간\()\d{1,2}:\d{2}\s?[~–-]\s?\d', '돌아오는 시간': r'돌아오|돌아가|귀가|막차|왕복'}
     out = {}
     for g in GU:
         for cat in ('cafes', 'dining'):
@@ -313,17 +320,18 @@ def main():
     # 하루 처음 열 때만: 등불이 묻고, 줄어들어 지도 속 오늘의 동네가 된다. 스크립트가 늦어도 6초 뒤에는 걷힌다
     body = f'''<script>document.documentElement.classList.add("wait");try{{const d=new Date().toDateString();if(!location.hash&&!location.search.includes("from=")&&localStorage.getItem("dawn")!==d&&!matchMedia("(prefers-reduced-motion: reduce)").matches){{localStorage.setItem("dawn",d);document.documentElement.classList.add("intro")}}}}catch{{}}</script>
 <div id="dawn" aria-hidden="true"><i></i><p><b>몇 시까지<br>돌아와야 하나요?</b>그때까지 다녀올 동네만 켭니다</p></div>
-<h1>돌아올 시각이 정해진 날, 걸어서 다녀올 동네</h1>
+<h1>그때까지 밥 먹고 커피 마시고 올 서울 동네</h1>
 <p id="trip" hidden><span></span> <button type="button" class="btn">등불 켜기</button> <button type="button" class="ln">그만두기</button></p>
-<dialog id="lamp" aria-label="탁자 등불"><i class="disc"></i><p class="lt" role="status"></p><p class="steps" aria-hidden="true">{'<i></i>' * 10}</p><p class="lb"><a class="btn" id="walk">역까지 걷는 길</a><button type="button" id="tell">늦는다고 보내기</button><button type="button" id="off">끄기</button></p></dialog>
+<dialog id="lamp" aria-label="탁자 등불" tabindex="-1"><i class="disc"></i><p class="lt" role="status"></p><p class="steps" aria-hidden="true">{'<i></i>' * 10}</p><p class="warn" id="warn"></p><p class="lb"><a class="btn" id="walk">역까지 걷는 길</a><button type="button" id="tell">늦는다고 보내기</button><button type="button" id="off">끄기</button></p></dialog>
 <div class="top"><form id="f"><label><input id="o" list="st" value="시청역" autocomplete="off" aria-label="출발역">에서</label> <label><input id="d" type="time" aria-label="나서는 시각">에 나가</label> <label><input id="r" type="time" aria-label="돌아올 시각">까지 돌아오기</label><datalist id="st">{opts}</datalist></form>
 <p class="bar"><button type="button" id="loc">여기서 출발</button><button type="button" id="now" hidden>지금 나서기</button></p>
 <div id="seoul"><svg id="map" viewBox="0 12 {MW} {MH - 24}" role="img" aria-label="정한 시간 안에 다녀올 수 있는 동네를 켠 서울 지도"><image onerror="this.remove()" href="{{seoul}}" width="{MW}" height="{MH}"/><g id="lamps"></g><path id="home" d="M-6-6h12v12h-12z"/><text id="name"></text></svg>
-<div class="dial"><div class="row"><p id="count"></p><p id="meal" role="group" aria-label="무엇을 할지"><button type="button" aria-pressed="true">밥과 커피</button><button type="button" aria-pressed="false">커피만</button></p></div><input type="range" id="b" min="60" max="360" value="180" aria-label="돌아올 시각까지 남은 시간"><p id="next"></p><p class="zero"><a href="#zero">AI 답 {total}편 중 돌아오는 시간을 말한 답은 {count["돌아오는 시간"]}편</a></p></div></div>
+<p id="meal" role="group" aria-label="무엇을 할지"><button type="button" aria-pressed="true">밥과 커피</button><button type="button" aria-pressed="false">커피만</button></p><div class="dial"><p id="count"></p><input type="range" id="b" min="60" max="360" value="180" aria-label="돌아올 시각까지 남은 시간"><p id="next"></p><p class="zero"><a href="#zero">AI 답 {total}편 중 돌아오는 시간을 말한 답은 {count["돌아오는 시간"]}편</a></p></div></div>
 <p id="msg" role="status" aria-live="polite"></p></div><div id="pick">{article(first, week, dots, ask, '')}</div>
-<div id="act" hidden><p class="lit"><button type="button" class="btn" id="light"></button><button type="button" class="ln" id="quick">10초로 미리 보기</button></p><p class="act"><button type="button" id="alt">이 동네 다른 가게</button><button type="button" id="skip">오늘은 여기 말고</button><button type="button" id="done">다녀왔어요</button><button type="button" id="share">같이 갈 사람에게</button></p></div><p id="been" role="status"></p>
-<section id="lampday"><h2>카페 탁자에 놓으면 등불이 되고, 일어날 때 꺼집니다</h2><p>고른 동네의 노란 점이 폰 화면을 가득 채웠다가 일어날 시각까지 줄어듭니다. 놓아두면 빛만 남고, 들면 남은 시간이 보입니다.</p><p>꺼지면 소리가 나는데, 폰을 들고 열 걸음 걸어야 멈춥니다. 앉은 채로는 끌 수 없게 하려는 것입니다. 정말 급하면 끄기를 누르세요. 화면을 켜 둔 동안만 울리니, 주머니에 넣을 때는 캘린더 알림을 쓰세요.</p></section>
-<section id="zero"><h2>AI 답 {total}편 가운데 돌아오는 시간을 말한 답은 {count['돌아오는 시간']}편</h2><p>서울 {len(GU)}개 지역의 맛집과 카페를 AI 여섯 곳에 물은 이번 주 답을 모두 세었습니다. 영업시간이나 휴무는 {count['영업시간이나 휴무']}편, 줄이나 대기는 {count['줄이나 대기']}편이 말합니다. 다녀오는 데 얼마나 걸리는지, 몇 시에 일어나야 하는지는 {'한 편도 말하지 않습니다' if not count['돌아오는 시간'] else '거의 말하지 않습니다'}.</p>
+<div id="act" hidden><p class="lit"><button type="button" class="btn" id="light"></button><span class="two"><button type="button" class="ln" id="leave">지금 이 코스로 나서기</button><button type="button" class="ln" id="quick">10초로 미리 보기</button></span></p><p class="act"><button type="button" id="alt">이 동네 다른 가게</button><button type="button" id="skip">오늘은 여기 말고</button><button type="button" id="done">다녀왔어요</button><button type="button" id="share">같이 갈 사람에게</button></p></div><p id="been" role="status"></p>
+<details id="names" hidden><summary></summary><p></p></details>
+<section id="lampday"><h2>카페 탁자에 놓으면 등불이 되고, 일어날 때 꺼집니다</h2><p>고른 동네의 노란 점이 폰 화면을 가득 채웠다가 일어날 시각까지 줄어듭니다. 놓아두면 빛만 남고, 들면 남은 시간이 보입니다.</p><p>꺼지면 소리가 나는데, 폰을 들고 열 걸음 걸어야 멈춥니다. 움직임을 알려 주지 않는 기기에서는 화면을 열 번 누릅니다. 바로 꺼야 하면 끄기를 누르세요. 화면을 켜 둔 동안만 울리니, 주머니에 넣을 때는 캘린더 알림을 쓰세요.</p></section>
+<section id="zero"><h2>AI 답 {total}편 가운데 돌아오는 시간을 말한 답은 {count['돌아오는 시간']}편</h2><p>서울 {len(GU)}개 지역의 맛집과 카페를 AI 여섯 곳에 물은 이번 주 답을 모두 세었습니다. 영업 여부나 시간은 {count['영업 여부나 시간']}편, 줄이나 대기는 {count['줄이나 대기']}편이 말합니다. 다녀오는 데 얼마나 걸리는지, 몇 시에 일어나야 하는지는 {'한 편도 말하지 않습니다' if not count['돌아오는 시간'] else '거의 말하지 않습니다'}. 묻지 않아서이기도 합니다. 그래서 마실이 그 부분을 계산합니다.</p>
 <p>그 시간은 나서는 역마다 크게 다릅니다. 같은 3시간이라도 <a href="from/{quote(top)}/">{h(top)}</a>에서는 {len(spots[top])}곳, <a href="from/{quote(low)}/">{h(low)}</a>에서는 {len(spots[low])}곳을 다녀올 수 있습니다.</p>
 <p class="src">GenRank.com 질문 {len(heard)}개, 답 {total}편 <span>({week} 주 측정)</span><br><a href="https://www.genrank.com/ko-kr/c/places-dining">식당 순위</a> <a href="https://www.genrank.com/ko-kr/c/places-cafes">카페 순위</a></p></section>
 <section id="wide"><h2>3시간으로 가장 많이 다녀올 수 있는 역</h2><ul class="near">{"".join(f'<li><a href="from/{quote(n)}/">{h(n)}</a><b>{len(spots[n])}곳</b></li>' for n in rank[:10])}</ul></section>
