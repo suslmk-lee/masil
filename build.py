@@ -178,7 +178,7 @@ def page(title, desc, body, up='', path='', script='', file=''):
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M1 3h10l4 5-4 5H1z' fill='%230a4a9c'/%3E%3C/svg%3E"><link rel="stylesheet" href="{up}{asset("style.css")}"></head><body>
 <header><a href="{up or './'}">마실</a></header><main>{body}</main>
 <footer><p><b>출처: <a href="https://www.genrank.com/ko-kr">GenRank.com</a></b>. AI가 답변에서 이름을 꺼낸 가게이며, 맛이나 품질의 순위가 아닙니다.</p>
-<p>가게 위치는 소상공인시장진흥공단 상가정보(2026년 9월), 역 위치는 서울교통공사와 국가철도공단 자료입니다. 그 뒤 문을 닫거나 옮긴 가게가 있을 수 있으니 나서기 전에 확인하세요.</p></footer>{script}</body></html>'''
+<p>가게 위치는 소상공인시장진흥공단 상가정보(2026년 9월), 역 위치는 서울교통공사와 국가철도공단 자료입니다. 그 뒤 문을 닫거나 옮긴 가게가 있을 수 있으니 나서기 전에 확인하세요. 날씨는 <a href="https://open-meteo.com/">Open-Meteo</a>의 서울시청 기준 예보입니다.</p></footer>{script}</body></html>'''
 
 def asset(f):
     """내용이 바뀌면 주소도 바뀌어 브라우저가 옛 파일을 쓰지 않는다."""
@@ -208,7 +208,7 @@ def main():
             more = ''.join(f'<li><a href="{file(j)}">{h(names(y))}</a></li>' for j, y in enumerate(vs) if j != i)
             body = f'''<h1 class="sr">{h(t)}</h1>{article(x, week, dots)}<p class="use"><a class="btn" href="../../#{x['gu']}-{quote(x['dong'])}{f'/{i + 1}' if i else ''}">내 출발지에서 귀가 시각 계산</a></p>''' + (f'<section><h2>{h(x["dong"])}의 다른 가게</h2><ul class="alts">{more}</ul></section>' if more else '') + (f'<section><h2>{GU[c["gu"]]}의 다른 동네</h2><p class="list">{others}</p></section>' if others else '')
             write(f'site/{path}{file(i) if i else "index.html"}', page(t, f"{x['a'][0]}에서 내려 {x['food']['name']}에서 밥 먹고 {x['cafe']['name']}에서 커피 마시고 돌아오는 길. 걷는 시간 {sum(minutes(x)[0])}분.", body, '../../', path, file=file(i) if i else ''))
-        data.append(dict(k=f"{c['gu']}-{c['dong']}", p=path, n=c['ais'], v=[dict(a=x['a'][1], b=x['b'][1], m=minutes(x)[1]) for x in vs]))
+        data.append(dict(k=f"{c['gu']}-{c['dong']}", p=path, n=c['ais'], v=[dict(a=x['a'][1], b=x['b'][1], m=minutes(x)[1], w=sum(minutes(x)[0])) for x in vs]))
     first = max((vs[0] for vs in C), key=lambda c: (c['ais'], -sum(c['legs'])))
     opts = ''.join(f'<option value="{h(s[0])}">' for s in stations)
     listing = ''.join(f'<p class="list"><b>{GU[g]}</b><span>' + ' '.join(f'<a href="{g}/{quote(c["dong"])}/">{h(c["dong"])}</a>' for c in cs) + '</span></p>' for g, cs in by.items())
