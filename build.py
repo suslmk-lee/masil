@@ -12,6 +12,7 @@ ROUND = 1.3          # 직선거리를 실제 보행거리로 바꾸는 어림 �
 PACE = 67            # 분당 걷는 거리(m), 시속 4km
 MEAL, CAFE = 50, 40  # 머무는 시간(분)
 CAFE_KIND = re.compile('카페|빵|아이스크림|떡')
+LATE_KIND = re.compile('돼지고기 구이|소고기 구이|곱창|닭/오리고기 구이|족발')  # 오후 늦게 여는 곳이 많은 업종
 BAR_KIND = re.compile('주점|구내식당')
 AI = {'anthropic/claude-haiku-5.5': 'Claude', 'google/gemini-3.5-flash-lite': 'Gemini', 'openai/gpt-6-luna': 'ChatGPT',
       'serpapi/google-ai-overview': '구글 AI 개요', 'serpapi/naver-ai-mode': '네이버 AI탭', 'serpapi/naver-ai-overview': '네이버 AI 브리핑'}
@@ -165,17 +166,21 @@ def facts(said):
     times = [n for v in said.values() for n, _ in v.values()]
     return dict(out, once=times.count(1) / len(times), all4=times.count(4) / len(times))
 
+def find(s):
+    """카카오맵 검색 주소. 이름에 괄호가 있으면 검색이 안 되는 곳이 있어 뗀다."""
+    return 'https://map.kakao.com/link/search/' + quote(f"{GU[s['gu']]} {re.sub(r'[(].*?[)]', '', s['name']).strip()}")
+
 def source(s, ask, week):
     """자료 바로 옆에 다는 출처: 이 추천이 나온 질문, 가게, 지역 순위와 측정 주."""
     return (f'<p class="src">GenRank.com에서 보기 <span>({week} 주 측정)</span><br><a href="{gr("q", s)}">질문 ‘{h(ask[s["cat"], s["gu"]])}’</a> '
             f'<a href="{gr("e", s)}">{h(s["name"])} 기록</a> <a href="{gr("c", s)}">{h(ask[s["cat"], s["gu"]].split()[0])} {"카페" if s["cat"] == "cafes" else "식당"} 순위</a></p>')
 
 def stop(no, s, stay, off, week, ask, up):
-    find = 'https://map.kakao.com/link/search/' + quote(f'{GU[s["gu"]]} {s["name"]}'); who, q = s['quote']
+    who, q = s['quote']
     return f'''<li class="stop"><time data-off="{off}"></time><b class="no">{no}</b><div><h3><a href="{up}shop/{quote(s['slug'])}/">{h(s['name'])}</a></h3><p class="ad">{'밥' if no == 1 else '커피'} {stay}분 · {h(s['addr'])}</p>
 <blockquote>{h(q)}<cite>{h(who)} 답변에서 발췌. 추천한 AI {len(s['ais'])}곳: {h(', '.join(s['ais']))}</cite></blockquote>
 {source(s, ask, week)}
-<p><a class="chk" href="{find}">오늘 문 여는지 확인</a></p></div></li>'''
+<p><a class="chk" href="{find(s)}">오늘 문 여는지 확인</a></p></div></li>'''
 
 def minutes(c):
     w = [walk(x) for x in c['legs']]; return w, sum(w) + MEAL + CAFE
@@ -203,7 +208,7 @@ def shop_page(s, ask, said, week, trips):
     table = ''.join(f'<li><span>{h(w)}</span><span class="wk" aria-hidden="true">{"".join("<i class=on></i>" if i < rec.get(w, (0,))[0] else "<i></i>" for i in range(4))}</span><span>{rec.get(w, (0,))[0]}번</span></li>' for w in AI.values())
     ways = ''.join(f'<li><a href="../../{p}">{h(d)}: {h(names)}</a></li>' for p, d, names in trips)
     return f'''<p class="ad">{GU[s['gu']]} {h(s['dong'] or '')} {cat}</p><h1 class="big">{h(s['name'])}</h1><p class="ad">{h(s['addr'])}</p>
-<section><h2>AI가 이 가게를 꺼낸 말</h2>{quotes}{source(s, ask, week)}<p><a class="chk" href="https://map.kakao.com/link/search/{quote(GU[s['gu']] + ' ' + s['name'])}">오늘 문 여는지 확인</a></p></section>
+<section><h2>AI가 이 가게를 꺼낸 말</h2>{quotes}{source(s, ask, week)}<p><a class="chk" href="{find(s)}">오늘 문 여는지 확인</a></p></section>
 <section><h2>4주 동안 {of}번 물어 {n}번 나왔습니다</h2><p>AI 여섯 곳에 ‘{h(ask[s['cat'], s['gu']])}’를 매주 한 번씩 물은 결과입니다.</p><ul class="rec">{table}</ul></section>
 <section><h2>이 가게에 들르는 마실</h2><ul class="alts">{ways}</ul></section>'''
 
@@ -249,7 +254,7 @@ def main():
             body = f'''<h1 class="sr">{h(t)}</h1>{article(x, week, dots, ask)}<p class="use"><a class="btn" href="../../#{x['gu']}-{quote(x['dong'])}{f'/{i + 1}' if i else ''}">내 출발지에서 귀가 시각 계산</a></p>''' + (f'<section><h2>{h(x["dong"])}의 다른 가게</h2><ul class="alts">{more}</ul></section>' if more else '') + (f'<section><h2>{GU[c["gu"]]}의 다른 동네</h2><p class="list">{others}</p></section>' if others else '')
             pages.append(body)
             write(f'site/{path}{file(i) if i else "index.html"}', page(t, f"{x['a'][0]}에서 내려 {x['food']['name']}에서 밥 먹고 {x['cafe']['name']}에서 커피 마시고 돌아오는 길. 걷는 시간 {sum(minutes(x)[0])}분.", body, '../../', path, file=file(i) if i else ''))
-        data.append(dict(k=f"{c['gu']}-{c['dong']}", p=path, n=c['ais'], g=spot(c['cafe']['xy']), v=[dict(a=x['a'][1], b=x['b'][1], m=minutes(x)[1], w=sum(minutes(x)[0])) for x in vs]))
+        data.append(dict(k=f"{c['gu']}-{c['dong']}", p=path, g=spot(c['cafe']['xy']), v=[dict(a=x['a'][1], b=x['b'][1], m=minutes(x)[1], w=sum(minutes(x)[0]), n=x['ais'], late=int(bool(LATE_KIND.search(x['food']['kind'] or '')))) for x in vs]))
     for slug, (s, trips) in shops.items():
         p = f'shop/{slug}/'; cat = '카페' if s['cat'] == 'cafes' else '식당'; n = sum(v[0] for v in said[s['cat'], s['id']].values())
         pics.append((f'site/{p}og.png', s['name'], f"{GU[s['gu']]} {s['dong'] or ''} {cat}", [f"AI가 4주 동안 {n}번 꺼낸 {cat}", f"추천한 AI: {', '.join(s['ais'])}"]))
