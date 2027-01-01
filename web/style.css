@@ -10,7 +10,7 @@ a { color: var(--blue); text-underline-offset: 3px } p { margin: 0 0 8px } i { f
 :focus-visible { outline: 3px solid var(--blue); outline-offset: 3px }
 [hidden] { display: none !important }
 
-form { font-size: clamp(22px, 6vw, 32px); font-weight: 500; letter-spacing: -.02em; line-height: 1.65 } label { white-space: nowrap }
+form { font-size: clamp(22px, 6vw, 32px); font-weight: 500; letter-spacing: -.02em; line-height: 1.65 } label { display: inline-block; word-break: keep-all }
 input:not([type=range]), select { font: inherit; font-weight: 800; letter-spacing: inherit; color: var(--blue); background: linear-gradient(var(--line), var(--line)) 0 88% / 100% 4px no-repeat; border: 0; border-radius: 0; padding: 0 2px; height: 1.6em; min-height: 44px; margin: 0; vertical-align: baseline; appearance: none; -webkit-appearance: none; cursor: pointer }
 #o { width: 5em; cursor: text } @supports (field-sizing: content) { #o { width: auto; field-sizing: content; min-width: 2.5em; max-width: 9em } }
 #o::-webkit-calendar-picker-indicator { display: none !important }

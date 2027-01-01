@@ -231,6 +231,8 @@ def article(c, week, dots, ask, up='../../'):
 <li class="walk"><div>{w[2]}분 걷기</div></li>
 <li class="go"><time data-off="{o[2]}"></time><i></i><div><strong>{h(c['b'][0])}</strong>에서 타고 돌아가기</div></li></ol></article>'''
 
+HOME = '<p>마실은 돌아올 시각을 정하면, 그때까지 밥 먹고 커피 마시고 돌아올 수 있는 서울 동네를 지도에 켜 주는 앱입니다.</p><p><a class="btn" href="../../">지금 다녀올 동네 보기</a></p>'
+
 def shop_page(s, ask, said, week, trips):
     """가게 하나의 페이지: AI별 답변 발췌와 4주 기록, 이 가게를 지나는 코스."""
     cat = '카페' if s['cat'] == 'cafes' else '식당'; rec = said[s['cat'], s['id']]; n, of = sum(v[0] for v in rec.values()), 4 * len(AI)
@@ -240,7 +242,7 @@ def shop_page(s, ask, said, week, trips):
     return f'''<p class="ad">{GU[s['gu']]} {h(s['dong'] or '')} {cat}</p><h1 class="big">{h(s['name'])}</h1><p class="ad">{h(s['addr'])}</p>
 <section><h2>AI가 이 가게를 꺼낸 말</h2>{quotes}{source(s, ask, week)}<p><a class="chk" href="{find(s)}">오늘 문 여는지 확인</a></p></section>
 <section><h2>4주 동안 {of}번 물어 {n}번 나왔습니다</h2><p>AI 여섯 곳에 ‘{h(ask[s['cat'], s['gu']])}’를 매주 한 번씩 물은 결과입니다.</p><ul class="rec">{table}</ul></section>
-<section><h2>이 가게에 들르는 마실</h2><ul class="alts">{ways}</ul></section>'''
+<section><h2>이 가게에 들르는 코스</h2><ul class="alts">{ways}</ul>{HOME}</section>'''
 
 def og_name(file): return f"og{'-' + file[:-5] if file else ''}.png"
 
@@ -298,11 +300,11 @@ def main():
     top, low = rank[0], min((n for n in ('김포공항역', '노원역', '수서역', '천호역', '강남역') if n in spots), key=lambda n: len(spots[n]))
     def place(n):
         k = sum(len(v) > len(spots[n]) for v in spots.values()) + 1
-        return '가장' if k == 1 else f'{k}번째로'
+        return f" 역 {len(rank)}곳 가운데 {'가장' if k == 1 else f'{k}번째로'} 많습니다." if k <= len(rank) / 2 else ''
     for n in rank:
         p = f'from/{n}/'; v = spots[n]; cafe = trips_from(n, where[n], net, C, 120, True); pics.append((f'site/{p}og.png', n, f'3시간이면 다녀올 동네 {len(v)}곳', [c['dong'] for *_, c in v[:3]]))
         rows = ''.join(f'<li><a href="../../{c["gu"]}/{quote(c["dong"])}/{f"{i + 1}.html" if i else ""}">{h(c["dong"])}</a><span>{h(c["food"]["name"])}, {h(c["cafe"]["name"])}</span><b>{t // 60}시간{f" {t % 60}분" if t % 60 else ""}</b></li>' for t, i, c in v)
-        body = f'''<p class="ad">밥 50분, 커피 40분, 지하철과 걷는 시간까지</p><h1 class="big">{h(n)}에서 3시간이면 {len(v)}곳</h1><p>{h(n)}에서 나가 밥 먹고 커피 마시고 3시간 안에 돌아올 수 있는 동네입니다. 역 {len(rank)}곳 가운데 {place(n)} 많습니다. 밥을 빼고 커피만 마시면 2시간에 {len(cafe)}곳입니다.</p><p><a class="btn" href="../../?from={quote(n)}">{h(n)}에서 지도 켜기</a></p>
+        body = f'''<p class="ad">밥 50분, 커피 40분, 지하철과 걷는 시간까지</p><h1 class="big">{h(n)}에서 3시간이면 {len(v)}곳</h1><p>{h(n)}에서 나가 밥 먹고 커피 마시고 3시간 안에 돌아올 수 있는 동네입니다.{place(n)} 밥을 빼고 커피만 마시면 2시간에 {len(cafe)}곳입니다.</p><p><a class="btn" href="../../?from={quote(n)}">{h(n)}에서 지도 켜기</a></p>
 <section><h2>빨리 다녀올 수 있는 순서</h2><ul class="near">{rows}</ul><p class="src">가게는 GenRank.com의 AI 답변에서 <span>({week} 주 측정)</span><br><a href="https://www.genrank.com/ko-kr/c/places-dining">식당 순위</a> <a href="https://www.genrank.com/ko-kr/c/places-cafes">카페 순위</a></p></section>'''
         pages.append(body); write(f'site/{p}index.html', page(f'{n}에서 3시간 안에 다녀올 서울 동네 {len(v)}곳', f"{n}에서 나가 밥 먹고 커피 마시고 3시간 안에 돌아올 수 있는 동네: {', '.join(c['dong'] for *_, c in v[:5])}. 지하철과 걷는 시간까지 계산했습니다.", body, '../../', p))
     # 질문마다 한 쪽: AI 여섯 곳이 답에서 말한 것과 그 답으로 이은 가게
@@ -316,7 +318,7 @@ def main():
         rows = ''.join(f'<li><a href="../../shop/{quote(s["slug"])}/">{h(s["name"])}</a><span>{h(", ".join(s["ais"]))}</span></li>' for s in mine)
         src = f'<p class="src">GenRank.com에서 보기 <span>({week} 주 측정)</span><br><a href="{gr("q", mine[0])}">질문 ‘{h(text)}’</a> <a href="{gr("c", mine[0])}">{h(text.split()[0])} {"카페" if cat == "cafes" else "식당"} 순위</a></p>'
         body = f'''<p class="ad">{GU[g]} {"카페" if cat == "cafes" else "식당"} 질문</p><h1 class="big">‘{h(text)}’</h1><section><h2>AI 여섯 곳의 답이 말한 것</h2><table><thead><tr><th scope="col">AI</th>{"".join(f'<th scope="col">{k}</th>' for k in say)}</tr></thead><tbody>{mark}</tbody></table>{src}</section>
-<section><h2>이 답에서 나와 마실로 이은 가게 {len(mine)}곳</h2><ul class="near">{rows}</ul></section><section><h2>{GU[g]}의 동네</h2><p class="list">{" ".join(f'<a href="../../{g}/{quote(c["dong"])}/">{h(c["dong"])}</a>' for c in by[g])}</p></section>'''
+<section><h2>이 답에서 나와 걷는 코스에 넣은 가게 {len(mine)}곳</h2><ul class="near">{rows}</ul></section><section><h2>{GU[g]}의 동네</h2><p class="list">{" ".join(f'<a href="../../{g}/{quote(c["dong"])}/">{h(c["dong"])}</a>' for c in by[g])}</p>{HOME}</section>'''
         pages.append(body); write(f'site/{p}index.html', page(f'‘{text}’에 AI 여섯 곳이 답한 가게와 걸어서 들르는 길', f"‘{text}’에 AI가 꺼낸 {', '.join(s['name'] for s in mine[:3])}. 답마다 줄, 영업시간, 돌아오는 시간을 말했는지도 적었습니다.", body, '../../', p))
     first = max((vs[0] for vs in C), key=lambda c: (c['ais'], -sum(c['legs'])))
     opts = ''.join(f'<option value="{h(s[0])}">' for s in stations)
