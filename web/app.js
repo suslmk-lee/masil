@@ -45,7 +45,7 @@ async function show() {
   const mine = ++turn, name = $('o').value.trim(), from = here || D.stations[name] || D.stations[name + '역'];
   act.hidden = true;
   if (!from) { $('pick').hidden = true; return say(`‘${name}’은 역 목록에 없습니다. 수도권 전철역 이름으로 넣어 주세요. 경의중앙선에만 있는 역은 아직 없습니다.`, true) }
-  const [H, M] = ($('d').value || '11:00').split(':').map(Number), budget = +$('b').value, now = new Date(), start = H * 60 + M;
+  const [H, M] = ($('d').value || '11:30').split(':').map(Number), budget = +$('b').value, now = new Date(), start = H * 60 + M;
   const [wanted, no] = decodeURIComponent(location.hash.slice(1)).split('/'), forced = D.courses.find(c => c.k === wanted);
   const tomorrow = start < now.getHours() * 60 + now.getMinutes() - 5, air = weather(start, budget, tomorrow);
   const picked = forced ? { fit: [], p: { c: forced } } : choose(from, budget, name.replace(/역$/, ''), air && air.bad), { fit } = picked;
@@ -95,8 +95,9 @@ $('loc').onclick = () => {
 addEventListener('hashchange', show);
 
 (async () => {
-  const now = new Date(), h = now.getHours();
-  $('d').value = h >= 11 && h < 19 ? clock(h * 60 + now.getMinutes()) : '11:00';
+  // 점심 영업을 11시 반에 시작하는 식당이 많아 그보다 일찍은 권하지 않는다
+  const now = new Date(), m = now.getHours() * 60 + now.getMinutes();
+  $('d').value = m >= 690 && m < 1140 ? clock(m) : '11:30';
   if (store.get('from')) $('o').value = store.get('from');
   if (store.get('budget')) $('b').value = store.get('budget');
   // 날씨는 있으면 쓰고, 늦거나 안 오면 없이 고른다. 정해지기 전에는 예시 동네를 가려 둔다
