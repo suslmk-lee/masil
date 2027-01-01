@@ -1,0 +1,54 @@
+/* 도로명판 파랑, 아스팔트, 중앙선 노랑 */
+:root { --blue: #0a4a9c; --line: #ffc400; --road: #2a2f34; --ink: #1c2126; --mute: #57616a; --rule: #cdd3d6; --ground: #f4f6f6 }
+* { box-sizing: border-box }
+body { margin: 0; background: var(--ground); color: var(--ink); font: 17px/1.6 Pretendard, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif; word-break: keep-all; overflow-wrap: anywhere; -webkit-text-size-adjust: 100% }
+header, main, footer { max-width: 1040px; margin: 0 auto; padding: 0 20px }
+header { padding-top: 16px } header a { display: inline-block; background: var(--blue); color: #fff; font-weight: 800; font-size: 16px; line-height: 1; padding: 8px 22px 8px 11px; clip-path: polygon(0 0, calc(100% - 11px) 0, 100% 50%, calc(100% - 11px) 100%, 0 100%); text-decoration: none }
+h1 { font-size: 17px; font-weight: 500; color: var(--mute); margin: 20px 0 0 } h2 { font-size: 22px; line-height: 1.35; margin: 0 0 10px } h3 { font-size: 24px; line-height: 1.25; letter-spacing: -.01em; margin: 0 }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+a { color: var(--blue); text-underline-offset: 3px } p { margin: 0 0 8px } i { font-style: normal }
+:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px }
+[hidden] { display: none !important }
+
+form { font-size: clamp(22px, 6vw, 32px); font-weight: 500; letter-spacing: -.02em; line-height: 1.65 } label { white-space: nowrap }
+input, select { font: inherit; font-weight: 800; letter-spacing: inherit; color: var(--blue); background: linear-gradient(var(--line), var(--line)) 0 88% / 100% 4px no-repeat; border: 0; border-radius: 0; padding: 0 2px; height: 1.6em; min-height: 44px; margin: 0; vertical-align: baseline; appearance: none; -webkit-appearance: none; cursor: pointer }
+#o { width: 5em; cursor: text } @supports (field-sizing: content) { #o { width: auto; field-sizing: content; min-width: 2.5em; max-width: 9em } }
+#o::-webkit-calendar-picker-indicator { display: none !important }
+#d { position: relative } #d::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer } #d::-webkit-datetime-edit { padding: 0 }
+button, .btn, .chk { font: inherit; font-size: 16px; font-weight: 600; letter-spacing: 0; line-height: 1.4; min-height: 44px; padding: 9px 15px; border: 1.5px solid var(--rule); border-radius: 2px; background: #fff; color: var(--ink); cursor: pointer; text-decoration: none; display: inline-flex; align-items: center }
+button:hover, .chk:hover { border-color: var(--ink) } .btn { background: var(--ink); border-color: var(--ink); color: #fff } .btn:hover { background: var(--blue); border-color: var(--blue) }
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; margin: 4px 0 14px } #loc { background: none; border: 0; padding: 0; color: var(--blue); text-decoration: underline; text-underline-offset: 3px }
+#msg { min-height: 1.6em; margin: 0; color: var(--mute) } #msg.bad { color: var(--ink); font-weight: 700 }
+
+.plate { background: var(--blue); color: #fff; padding: 20px 64px 18px 22px; clip-path: polygon(0 0, calc(100% - 42px) 0, 100% 50%, calc(100% - 42px) 100%, 0 100%) }
+.plate h2 { font-size: clamp(54px, 17vw, 92px); font-weight: 800; line-height: 1; letter-spacing: -.045em; margin: 0 0 12px -.03em } .plate p { margin: 0; font-size: 18px; line-height: 1.3; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px }
+.trip { font-variant-numeric: tabular-nums; white-space: nowrap } .trip strong { font-weight: 800; font-size: 22px; color: var(--line) }
+.act { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0 } .act button { padding: 9px 13px }
+figure { margin: 14px 0 14px } svg { display: block; width: 100%; background: var(--road) } figcaption { font-size: 15px; line-height: 1.5; color: var(--mute); margin-top: 8px }
+.dt { fill: none; stroke: #aab4bb; stroke-width: 2.4; stroke-linecap: round }
+.rt { fill: none; stroke: var(--line); stroke-width: 6; stroke-linejoin: round; stroke-linecap: round; stroke-dasharray: 1; animation: go 1.1s cubic-bezier(.4, 0, .2, 1) both } @keyframes go { from { stroke-dashoffset: 1 } to { stroke-dashoffset: 0 } }
+.st { fill: #fff; stroke: var(--road); stroke-width: 3 } .sp { fill: var(--blue); stroke: #fff; stroke-width: 2.5 }
+svg .no { fill: #fff; font: 700 13px sans-serif; text-anchor: middle } .nm { font-size: 15px; font-weight: 700; fill: #fff; paint-order: stroke; stroke: var(--road); stroke-width: 5px; stroke-linejoin: round } .sc { fill: none; stroke: #fff; stroke-width: 1.5 } .sl { font-size: 12px; fill: #fff; paint-order: stroke; stroke: var(--road); stroke-width: 4px }
+
+/* 일정: 시각 | 노란 길 | 내용 */
+ol { list-style: none; margin: 30px 0 0; padding: 0 }
+ol li { display: grid; grid-template-columns: 56px 30px minmax(0, 1fr); column-gap: 10px; position: relative; padding-bottom: 20px }
+ol li::before { content: ""; position: absolute; left: 78px; top: 14px; bottom: -14px; width: 6px; background: var(--line) } ol li:last-child::before { display: none } ol li:last-child { padding-bottom: 0 }
+ol li > * { position: relative } ol li > div { grid-column: 3 }
+time { font-weight: 800; font-size: 18px; line-height: 30px; font-variant-numeric: tabular-nums }
+li i { grid-column: 2; width: 20px; height: 20px; margin: 5px; background: #fff; border: 4px solid var(--ink) } li .no { grid-column: 2; width: 30px; height: 30px; border-radius: 50%; background: var(--blue); color: #fff; font-size: 17px; line-height: 30px; text-align: center }
+.go > div, .walk > div { line-height: 30px; color: var(--mute) } .go strong { color: var(--ink) } .walk { padding-bottom: 20px }
+.stop { padding-bottom: 26px } .ad { color: var(--mute); font-size: 16px; margin: 4px 0 0 }
+blockquote { margin: 12px 0 14px; font-size: 18px; line-height: 1.65 } cite { display: block; font-style: normal; font-size: 15px; color: var(--mute); margin-top: 2px }
+.src { font-size: 15px; color: var(--mute); margin: 10px 0 0 } .src a { margin-right: 10px; display: inline-block; padding: 3px 0 } .src span { white-space: nowrap }
+
+.use { margin: 24px 0 0 } #been:empty { display: none } #been { margin-top: 14px; font-weight: 700 }
+section { margin-top: 60px; max-width: 720px }
+.list { display: grid; grid-template-columns: 5.2em 1fr; margin: 0; padding: 7px 0; border-top: 1px solid var(--rule) } section > .list:not(:has(b)) { display: block } .list a { display: inline-block; padding: 3px 0; margin-right: 14px; color: var(--ink); text-decoration-color: var(--rule) } .list a:hover { color: var(--blue); text-decoration-color: currentColor } .list b { padding: 3px 0 }
+footer { margin-top: 60px; padding-top: 18px; padding-bottom: 44px; font-size: 15px; color: var(--mute) }
+
+@media (min-width: 860px) { article { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); gap: 56px; align-items: start } .side { position: sticky; top: 20px } ol { margin-top: 6px } }
+@media (prefers-reduced-motion: reduce) { .rt { animation: none } }
+/* 동네별 페이지에는 출발 시각이 없어 시각 칸을 없앤다 */
+main > article { margin-top: 20px } main > article li { grid-template-columns: 30px minmax(0, 1fr) } main > article li::before { left: 12px } main > article time { display: none } main > article li i, main > article li .no { grid-column: 1 } main > article li > div { grid-column: 2 }
+.alts { margin: 0; padding: 0; list-style: none } .alts li { border-top: 1px solid var(--rule); padding: 8px 0 }
