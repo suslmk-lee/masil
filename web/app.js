@@ -66,10 +66,10 @@ async function show() {
   const day = tomorrow ? '내일 나서는 일정입니다. ' : '', over = p.total - budget;
   const stale = (Date.now() - new Date(D.week + 'T00:00+09:00')) / 864e5 > 14 ? ` 추천은 ${D.week} 주 측정이라 오래됐을 수 있습니다.` : '';
   const walk = air ? `${air.text}. ${air.bad && !forced && p === ways[first] && p.walk <= 15 ? `그래서 밖에서 ${p.walk}분만 걷는 곳으로 골랐습니다.` : `밖에서 걷는 시간은 ${p.walk}분입니다.`} ` : `밖에서 걷는 시간은 ${p.walk}분입니다. `;
-  say(`${walk}${day}가는 데 ${p.go}분, 오는 데 ${p.back}분쯤.` + (forced ? (over > 0 ? ` 정한 시간보다 ${over}분 깁니다.` : '') : ` 다녀올 수 있는 ${fit.length}곳 중 오늘의 한 곳입니다.`) + stale);
+  say(`${walk}${day}${p.go + p.back ? `가는 데 ${p.go}분, 오는 데 ${p.back}분쯤.` : '출발지에서 바로 걸어갑니다.'}` + (forced ? (over > 0 ? ` 정한 시간보다 ${over}분 깁니다.` : '') : ` 다녀올 수 있는 ${fit.length}곳 중 오늘의 한 곳입니다.`) + stale);
   if (arrive % 1440 < 630 || arrive % 1440 > 1200) $('msg').textContent += ` ${clock(arrive)}에 도착하면 식당이 닫았을 수 있으니 먼저 확인하세요.`;
   shown = p; act.hidden = false;
-  $('alt').hidden = ways.length < 2; $('alt').textContent = `이 동네 다른 가게 ${ways.indexOf(p) + 1}/${ways.length}`;
+  $('alt').hidden = ways.length < 2; $('alt').textContent = `이 동네 다른 가게 ${alt % ways.length + 1}/${ways.length}`;
   if (!forced) { const seen = store.get('seen') || {}; seen[today()] = p.c.k; store.set('seen', Object.fromEntries(Object.entries(seen).slice(-14))) }
 }
 
