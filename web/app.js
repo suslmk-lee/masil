@@ -247,12 +247,15 @@ let lamp = null;
 async function light(t, quick) {
   if (lamp) dark();
   if (!t) return;
-  const box = $('lamp'), sound = (navigator.audioSession && (navigator.audioSession.type = 'playback'), window.AudioContext && new AudioContext()), real = t.end - Date.now();
+  let sound = null; try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; sound = new AudioContext() } catch {}
+  const box = $('lamp'), real = t.end - Date.now();
   // 처음 켠 때부터 줄어든다. 껐다 켜도 이어진다
   t = quick ? { ...t, begin: Date.now(), end: Date.now() + 1e4 } : { ...t, begin: t.begin || Date.now() }; if (!quick) store.set('trip', t);
-  lamp = { t, quick, real, sound, steps: 0, out: false, seen: Date.now() + 5e3, mean: 9.8, last: 0, buzz: 0, ready: true, text: '' };
+  lamp = { t, quick, real, sound, was: document.documentElement.classList.contains('going') && !ended, steps: 0, out: false, seen: Date.now() + 5e3, mean: 9.8, last: 0, buzz: 0, ready: true, text: '' };
   box.className = 'held'; $('warn').textContent = ''; box.showModal(); box.focus(); draw();
   lamp.timer = setInterval(draw, 200);
+  // 소리는 누른 순간에 켜 둔다. 아래에서 허락을 기다리고 나면 늦는다
+  if (sound) sound.resume().catch(() => {});
   // 아이폰은 눌렀을 때 물어봐야 움직임을 알려 준다. 안 되면 화면을 눌러 걸음을 센다
   try { if (window.DeviceMotionEvent && DeviceMotionEvent.requestPermission) await DeviceMotionEvent.requestPermission() } catch {}
   addEventListener('devicemotion', moved); awake();
@@ -273,13 +276,13 @@ function draw() {
   if (lamp.out) return;
   if (now >= t.end) return ring();
   box.style.setProperty('--r', r); box.classList.toggle('held', now < lamp.seen);
-  tell(`<b>${hours(Math.ceil((quick ? real * r : t.end - now) / 6e4))}</b>${quick ? '10초 미리 보기' : `${clock(new Date(t.end).getHours() * 60 + new Date(t.end).getMinutes())}에 꺼집니다`}`);
+  tell(`<b>${hours(Math.ceil((quick ? Math.max(0, real) * r : t.end - now) / 6e4))}</b>${quick ? '10초 미리 보기' : `${clock(new Date(t.end).getHours() * 60 + new Date(t.end).getMinutes())}에 꺼집니다`}`);
 }
 function ring() {
   lamp.out = true; $('lamp').className = 'out'; step(0);
   const note = () => {
     // 진동이 걸음으로 세어지지 않게, 떠는 동안은 세지 않고 걷기 시작하면 떨지 않는다
-    if (!lamp.steps && navigator.vibrate && navigator.vibrate([200, 100, 200])) lamp.buzz = Date.now() + 700;
+    if (Math.abs(Date.now() - lamp.last) > 3000 && navigator.vibrate && navigator.vibrate([200, 100, 200])) lamp.buzz = Date.now() + 700;
     awake(); step(0); if (!lamp.sound) return;
     [[660, 0], [880, .22]].forEach(([f, at]) => { const o = lamp.sound.createOscillator(), g = lamp.sound.createGain(), s = lamp.sound.currentTime + at; o.frequency.value = f; g.gain.setValueAtTime(.001, s); g.gain.exponentialRampToValueAtTime(.25, s + .03); g.gain.exponentialRampToValueAtTime(.001, s + .5); o.connect(g).connect(lamp.sound.destination); o.start(s); o.stop(s + .5) });
   };
@@ -295,18 +298,20 @@ function step(n) {
   $('walk').href = `https://map.kakao.com/link/to/${encodeURIComponent(t.st)},${t.at[1]},${t.at[0]}`;
   if (!quick) store.set('trip', null);
 }
+// 3초 넘게 끊기면 탁자가 부딪힌 것으로 보고 다시 센다.
 // 놓여 있으면 빛만, 들면 남은 시간. 꺼진 뒤에는 걸음마다 몸이 오르내리는 것을 센다
 function moved(e) {
   const a = e.accelerationIncludingGravity; if (!lamp || !a || a.x === null) return;
   // 센서가 알려 주는 간격이 폰마다 달라, 0.5초 평균과의 차이로 본다
-  const g = Math.hypot(a.x, a.y, a.z), now = Date.now(), d = g - lamp.mean; lamp.mean += d * Math.min(.5, (now - (lamp.felt || now)) / 500); lamp.felt = now;
+  const g = Math.hypot(a.x, a.y, a.z), now = Date.now(), d = g - lamp.mean; lamp.mean += d * Math.min(.5, Math.abs(now - (lamp.felt || now)) / 500); lamp.felt = now;
   if (Math.abs(d) > .6) lamp.seen = now + 4e3;
   if (d < .3) lamp.ready = true;
-  if (lamp.out && lamp.steps < 10 && lamp.ready && d > .8 && now > lamp.buzz && now - lamp.last > 300) { lamp.last = now; lamp.ready = false; step(1) }
+  if (lamp.out && lamp.steps < 10 && lamp.ready && d > .8 && (now > lamp.buzz || lamp.buzz - now > 700) && Math.abs(now - lamp.last) > 300) { if (Math.abs(now - lamp.last) > 3000) lamp.steps = 0; lamp.last = now; lamp.ready = false; step(1) }
 }
-function dark() { if (!lamp) return; clearInterval(lamp.timer); clearInterval(lamp.bell); removeEventListener('devicemotion', moved); if (lamp.lock) lamp.lock.release(); if (lamp.sound) lamp.sound.close(); const end = lamp.steps > 9 && !lamp.quick, was = document.documentElement.classList.contains('going') && !ended; lamp = null; if (end) ended = Date.now(); going();
+function dark() { if (!lamp) return; clearInterval(lamp.timer); clearInterval(lamp.bell); removeEventListener('devicemotion', moved); if (lamp.lock) lamp.lock.release(); if (lamp.sound) lamp.sound.close(); const end = lamp.steps > 9 && !lamp.quick, { was, stale } = lamp; lamp = null; if (end) ended = Date.now(); going();
   // 등불을 켜 둔 사이에 마실이 끝났거나 다른 탭에서 그만뒀다
   if (!end && was && !trip()) { quit(true); return redo() }
+  if (!end && stale && trip()) { resume(trip()); return show() }
   if (end) { $('done').hidden = false; $('act').firstElementChild.hidden = true; $('pick').querySelector('.leave').hidden = true; say(`${clock(ret)}까지 돌아가는 길입니다. ‘다녀왔어요’를 누르면 지도에 파란 점으로 남습니다.`) } }
 // 카페에서 다시 열었을 때 이어서 켤 수 있게 남겨 둔 마실
 function going() {
@@ -429,7 +434,10 @@ $('names').onclick = e => { if (e.target.closest('a')) scrollTo({ top: 0 }) };
     // 미리 나서기를 눌러 둔 마실은 나설 시각이 되면 ‘다녀왔어요’를 꺼낸다
     const t = trip(); if (t && shown && !lamp && $('done').hidden && Date.now() >= t.go) return show(); tick() };
   // 다른 탭에서 나서거나 그만두면 이 탭도 맞춘다
-  addEventListener('storage', e => { if (e.key !== 'trip' || lamp) return; const t = JSON.parse(e.newValue); if (!!t !== document.documentElement.classList.contains('going') || t && t.home !== ret) location.reload() });
+  addEventListener('storage', e => { if (e.key !== 'trip') return; const t = JSON.parse(e.newValue);
+    // 등불이 켜져 있으면 시각만 옮기고, 끌 때 화면을 맞춘다
+    if (lamp) { if (!t || t.home !== lamp.t.home) { lamp.stale = true; if (t && !lamp.quick && !lamp.out) lamp.t = { ...t, begin: lamp.t.begin } } return }
+    if (!!t !== document.documentElement.classList.contains('going') || t && t.home !== ret) location.reload() });
   going(); setInterval(beat, 5000); document.addEventListener('visibilitychange', beat);
   $('trip').hidden ? dawn() : asked();
   // 날씨는 있으면 쓰고, 늦거나 안 오면 없이 고른다. 정해지기 전에는 예시 동네를 가려 둔다
@@ -438,6 +446,8 @@ $('names').onclick = e => { if (e.target.closest('a')) scrollTo({ top: 0 }) };
   const kept = store.get('sky'); // 한 시간 안에 받은 날씨는 다시 기다리지 않는다
   const [list, air] = await Promise.all([get(`data.json?${V}`), kept && kept.day === today() && Math.abs(Date.now() - kept.at) < 36e5 ? { kept, hourly: kept.hourly } : get('https://api.open-meteo.com/v1/forecast?latitude=37.5665&longitude=126.978&hourly=apparent_temperature,precipitation_probability,precipitation,weather_code&timezone=Asia%2FSeoul&forecast_days=3', { signal: AbortSignal.timeout(2500) })]);
   D = list; sky = air && air.hourly; if (air && !air.kept) store.set('sky', { day: today(), at: Date.now(), hourly: sky });
+  // 받은 주소로 열면 전에 고른 ‘커피만’보다 그 코스가 먼저다
+  if (D && D.courses.some(c => c.k === unhash().split('/')[0]) && performance.getEntriesByType('navigation')[0]?.type !== 'reload') coffee = false;
   if (D && trip()) { late = q || D.courses.some(c => c.k === unhash().split('/')[0]) ? '마실 중이라 다른 동네는 열지 않았습니다. ' : ''; resume(trip()) }
   if (D && touched && origin()) store.set('from', $('o').value.trim());
   if (D && picked && !trip()) keep();

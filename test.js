@@ -17,15 +17,16 @@ for (const [name, p] of Object.entries(D.stations)) {
 
 // 걸음: 센서가 1초에 20, 60, 100번 알려 주는 폰에서 10초 동안
 let now = 0, seed = 1; const noise = () => (seed = seed * 16807 % 2147483647) / 2147483647 - .5;
-function steps(hz, signal, sec = 10) {
+function steps(hz, signal, sec = 10, sum) {
   const lamp = { out: true, steps: 0, ready: true, last: 0, buzz: 0, mean: 9.8, felt: 0 }; let n = 0; now = 1e6;
-  const moved = new Function('lamp', 'step', 'Date', cut('function moved(e)', 'function dark()') + 'return moved')(lamp, () => n++, { now: () => now });
+  const moved = new Function('lamp', 'step', 'Date', cut('function moved(e)', 'function dark()') + 'return moved')(lamp, () => { n++; if (sum) lamp.steps++ }, { now: () => now });
   for (let i = 0; i < sec * hz; i++) { now += 1000 / hz; const g = signal(i / hz) + noise() * .4; moved({ accelerationIncludingGravity: { x: 0, y: g * .6, z: g * .8 } }) }
-  return n;
+  return sum ? lamp.steps : n;
 }
 const walk = (size, pace) => t => 9.8 + size * (Math.sin(2 * Math.PI * pace * t) + .35 * Math.sin(4 * Math.PI * pace * t + .8));
 for (const hz of [20, 60, 100]) {
-  for (const pace of [1.5, 1.9, 2.3]) for (const size of [1.5, 3, 5]) { const n = steps(hz, walk(size, pace)); assert(Math.abs(n - pace * 10) <= 2, `${hz}Hz 초당 ${pace}걸음: ${n}`) }
+  for (const pace of [1.5, 1.9, 2.3]) for (const size of [1.5, 3, 5]) { const n = steps(hz, walk(size, pace)); assert(Math.abs(n - pace * 10) <= 2, `${hz}Hz 초당 ${pace}걸음: ${n}`); assert.equal(steps(hz, walk(size, pace), 10, true), 10, '10초 걸으면 멈춘다') }
   assert.equal(steps(hz, () => 9.8), 0, '탁자에 놓으면 세지 않는다');
+  const most = steps(hz, t => 9.8 + (t > 1 && t % 5 < .04 ? 4 : 0), 60, true); assert(most < 5, `컵을 놓는 충격이 쌓이지 않는다: ${most}`);
 }
 console.log(`통과 :: 역 ${pages}쪽, 걸음 27가지`);
