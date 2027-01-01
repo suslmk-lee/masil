@@ -1,5 +1,5 @@
 """data/ 의 GenRank 답변과 상가정보로 동네마다 걷기 코스를 하나씩 만들고 site/ 에 정적 페이지를 쓴다."""
-import csv, hashlib, json, math, os, re, shutil
+import csv, functools, hashlib, json, math, os, re, shutil
 from collections import defaultdict
 from concurrent.futures import ProcessPoolExecutor
 from html import escape as h
@@ -21,6 +21,11 @@ AI = {'anthropic/claude-haiku-5.5': 'Claude', 'google/gemini-3.5-flash-lite': 'G
 # 가게를 설명하지 않는 문장: 주소, 평점, 영업 정보, 답변 도구의 안내문
 SKIP = re.compile(r'주소|주차|별점|평점|★|다이닝코드|순위|영업|운영|휴무|변동|\d{1,2}:\d{2}|AI 답변|정확하지 않은|확인이 필요|서울(특별시)? \S+구 |^다만|라는 소개가|\d곳|(로|길) ?\d+[^.]{0,12}있(습니다|어요)')
 
+# 답변을 모두 읽고 확인한 것. 지도에 없거나, 다른 곳으로 옮겼거나, 설명이 다른 가게 것이거나, 같은 가게가 두 번 잡힌 곳은 뺀다
+DROP = {'본 투 비 블루', '원조수구레', '오봉집 상봉점', '이지브루잉커피'}
+# 뜻이 통하지 않거나 사실과 다른 문장
+ODD = re.compile(r'나진상가|\(\?\)|한식 대신 기념일|분류되어 있|커피 대신 스톤|다른 후보를|이벤트 중이라|시즌 종료|클리앙')
+
 BOX, MW, MH = (126.76, 37.425, 127.19, 37.705), 390, 320  # 서울 지도의 경위도 범위와 크기
 
 def spot(p): return round((p[0] - BOX[0]) / (BOX[2] - BOX[0]) * MW, 1), round((BOX[3] - p[1]) / (BOX[3] - BOX[1]) * MH, 1)
@@ -35,8 +40,8 @@ def clean(s):
 
 def marker(l): return re.match(r'\s*(?:[-*•]\s|\d+[.)]|#+)?', l)[0].rstrip('0123456789.) ') + ('1' if re.match(r'\s*\d+[.)]', l) else '')
 
-def excerpt(text, name):
-    """답변에서 그 가게를 설명한 문장만 옮긴다. 없으면 None."""
+def excerpt(text, name, others=()):
+    """답변에서 그 가게를 설명한 문장만 옮긴다. 다른 가게 이름이 든 문장은 남는 말이 있으면 뺀다. 없으면 None."""
     lines = [l for l in text.split('\n') if l.strip()]; key = norm(name)
     for i, l in enumerate(lines):
         if key not in norm(l) or '|' in l: continue
@@ -55,9 +60,10 @@ def excerpt(text, name):
         found = re.sub(r'\s*\([^()]*((로|길) ?\d|평점|주차|휴무)[^()]*\)', '', found)
         found = re.sub(r'^(특징|추천 이유|추천 포인트|설명)\s*:\s*', '', found)
         found = re.sub(r'^' + re.escape(name) + r'[^:—.]{0,15}(:|—)\s*', '', found)
-        out = ''
-        for s in re.split(r'(?<=[.!?])\s+', found):
-            if SKIP.search(s): continue
+        found = re.sub(r'^(?!대표)[^:.]{2,12}:\s+', '', found)
+        said = [s for s in re.split(r'(?<=[.!?])\s+', found) if not SKIP.search(s)]
+        own = [s for s in said if not ODD.search(s) and not any(o in norm(s) for o in others)]; out = ''
+        for s in own if len(' '.join(own)) >= 18 else said:
             if len(out) + len(s) > 110: break
             out = (out + ' ' + s).strip()
         if len(out) >= 18 and re.search(r'[가-힣][.!?]?$', out): return out
@@ -70,14 +76,21 @@ def disputed(r, xy, stations, dongs):
     dg = [min(dist(xy, p) for p in dongs[n]) for n in set(re.findall(r'[가-힣]+동', said)) if n in dongs]
     return bool(st) and min(st) > 1300 or bool(dg) and min(dg) > 500
 
-def shop(r, stations, dongs):
+@functools.lru_cache(None)
+def inside(text, names):
+    """답변 하나에 이름이 나온 가게들."""
+    t = norm(text); return [n for n in names if n in t]
+
+def shop(r, stations, dongs, names=()):
+    if r['name'] in DROP: return None
+    me = norm(r['name'])
     xy = located(r)
     if not xy or disputed(r, xy, stations, dongs): return None
     row = r['row'] or r['arow']; kind = r['row'] and r['row']['상권업종소분류명']; mid = (r['row'] or {}).get('상권업종중분류명', '')
     # 상호가 같은 다른 업종의 가게를 걸러 낸다
     if kind and (r['cat'] == 'cafes') != bool(CAFE_KIND.search(kind)): return None
     if BAR_KIND.search(f'{mid} {kind}'): return None
-    q = sorted(((len(e), AI.get(m, m), e) for m, t in r['texts'] if (e := excerpt(t, r['name']))), reverse=True)
+    q = sorted(((len(e), AI.get(m, m), e) for m, t in r['texts'] if (e := excerpt(t, r['name'], [o for o in inside(t, names) if o not in me and me not in o]))), reverse=True)
     dong = re.search(r'구 (\S+?(?:동|가|로))\d* ', row['지번주소'] + ' ')
     each = {}
     for _, who, e in q: each.setdefault(who, e)
@@ -90,7 +103,8 @@ def courses(rows, stations):
     for r in csv.DictReader(open('data/seoul-food.csv', encoding='utf8')):
         p = (float(r['경도']), float(r['위도'])); dots.append(p)
         if m := re.search(r'구 (\S+동)\d* ', r['지번주소']): dongs[m[1]].append(p)
-    S = [(dict(r, **s)) for r in rows if (s := shop(r, dict(stations), dongs))]
+    names = frozenset(n for r in rows if len(n := norm(r['name'])) >= 4 and n not in ('네이버예약', '평양냉면'))  # 짧은 이름은 보통 낱말과 헷갈려 쓰지 않는다
+    S = [(dict(r, **s)) for r in rows if (s := shop(r, dict(stations), dongs, names))]
     food = [s for s in S if s['cat'] == 'dining']; cafe = [s for s in S if s['cat'] == 'cafes']
     near = lambda p: min(stations, key=lambda s: dist(s[1], p))
     cands, linked = [], 0
@@ -371,5 +385,6 @@ if __name__ == '__main__':
     assert excerpt('- **가나다**\n  면발이 좋다는 후기가 많은 오래된 집이에요.', '가나다')
     assert excerpt('- [가나다](https://map.naver.com/p/1)\n면발이 좋다는 후기가 많은 오래된 집이에요. [1]', '가나다') == '면발이 좋다는 후기가 많은 오래된 집이에요.'
     assert excerpt('[1] [가나다](https://m.place.naver.com/1)\n[2] [라마바 오래된 국수집 본점](https://m.place.naver.com/2)', '가나다') is None
+    assert excerpt('- **가나다**: 면발이 좋다는 후기가 많은 집이에요. 회식이라면 라마바국수도 좋아요.', '가나다', ['라마바국수']) == '면발이 좋다는 후기가 많은 집이에요.'
     assert excerpt('| 가나다 | 넓고 조용한 분위기의 카페 |', '가나다') is None
     main()
