@@ -242,7 +242,7 @@ function moved(e) {
   const g = Math.hypot(a.x, a.y, a.z), now = Date.now(), d = g - lamp.mean; lamp.mean += d * Math.min(.5, (now - (lamp.felt || now)) / 500); lamp.felt = now;
   if (Math.abs(d) > .6) lamp.seen = now + 4e3;
   if (d < .3) lamp.ready = true;
-  if (lamp.out && lamp.steps < 10 && lamp.ready && d > 1 && now > lamp.buzz && now - lamp.last > 300) { lamp.last = now; lamp.ready = false; step(1) }
+  if (lamp.out && lamp.steps < 10 && lamp.ready && d > .8 && now > lamp.buzz && now - lamp.last > 300) { lamp.last = now; lamp.ready = false; step(1) }
 }
 function dark() { if (!lamp) return; clearInterval(lamp.timer); clearInterval(lamp.bell); removeEventListener('devicemotion', moved); if (lamp.lock) lamp.lock.release(); if (lamp.sound) lamp.sound.close(); lamp = null; going() }
 // 카페에서 다시 열었을 때 이어서 켤 수 있게 남겨 둔 마실
