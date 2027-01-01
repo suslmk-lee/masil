@@ -138,12 +138,12 @@ def drawing(c, dots):
     kx, ky = dist((x0, y0), (x0 + .01, y0)) * 100 * k, dist((x0, y0), (x0, y0 + .01)) * 100 * k; ox, oy = P((x0, y0))
     seen = [(round(ox + (x - x0) * kx), round(oy - (y - y0) * ky)) for x, y in dots if abs(x - x0) < .03 and abs(y - y0) < .03]
     seen = [p for p in seen if 0 <= p[0] <= W and 0 <= p[1] <= H]; shops = ''.join(f'M{x} {y}h0' for x, y in sorted(set(seen)))
-    for (n, _, t), (x, y) in sorted(zip(pts, xy), key=lambda p: p[1][1]):
+    for i, ((n, _, t), (x, y)) in sorted(enumerate(zip(pts, xy)), key=lambda p: p[1][1][1]):
         ty = y + 5
         while any(abs(ty - u) < 19 for u in used): ty += 5
         used.append(ty); left = x > W / 2; tx = x - 17 if left else x + 17; n = n if len(n) < 13 else n[:12] + '…'
-        marks += (f'<rect x="{x-9:.1f}" y="{y-9:.1f}" width="18" height="18" class="st"/>' if t == 's' else f'<circle cx="{x:.1f}" cy="{y:.1f}" r="11" class="sp"/><text x="{x:.1f}" y="{y+5:.1f}" class="no">{t}</text>')
-        marks += f'<text x="{tx:.1f}" y="{ty:.1f}" text-anchor="{"end" if left else "start"}" class="nm">{h(n)}</text>'
+        marks += f'<g data-p="{i}">' + (f'<rect x="{x-9:.1f}" y="{y-9:.1f}" width="18" height="18" class="st"/>' if t == 's' else f'<circle cx="{x:.1f}" cy="{y:.1f}" r="11" class="sp"/><text x="{x:.1f}" y="{y+5:.1f}" class="no">{t}</text>')
+        marks += f'<text x="{tx:.1f}" y="{ty:.1f}" text-anchor="{"end" if left else "start"}" class="nm">{h(n)}</text></g>'
     m = next(m for m in (500, 200, 100, 50) if m * k <= 130 or m == 50)
     return (f'<svg viewBox="0 0 {W} {H}" role="img" aria-label="{h(" → ".join(p[0] for p in pts))} 위치 그림"><path d="{shops}" class="dt"/><path d="{line}" class="rt" pathLength="1"/>{marks}'
             f'<path d="M16 {H-14}v5h{m*k:.1f}v-5" class="sc"/><text x="{22+m*k:.1f}" y="{H-8}" class="sl">{m}m</text></svg>'), len(seen)
@@ -177,14 +177,15 @@ def spoken():
             out[cat, g] = {AI.get(r['model_id'], r['model_id']): [k for k, p in say.items() if re.search(p, r['response_text'])] for r in d['responses'] if r.get('response_text')}
     return say, out
 
-def trips_from(name, p, net, C, limit):
-    """한 역에서 limit 분 안에 다녀올 수 있는 동네와 걸리는 시간. web/app.js 의 plans() 와 같다."""
+def trips_from(name, p, net, C, limit, coffee=False):
+    """한 역에서 limit 분 안에 다녀올 수 있는 동네와 걸리는 시간, 그 코스와 번호. web/app.js 의 plans() 와 같다."""
     near = reach(net, name)
     def ride(s):
         m = dist(p, s[1]) * 1.3; walk = math.floor(m / 67 + .5); train = near.get(s[0]) or math.floor(12 + m / 500 + .5)
         return min(walk, train) if walk <= 20 else train
-    need = [(min(ride(x['a']) + minutes(x)[1] + ride(x['b']) for x in vs), vs[0]) for vs in C]
-    return sorted((v for v in need if v[0] <= limit), key=lambda v: v[0])
+    cost = lambda x: 2 * (ride(x['b']) + minutes(x)[0][2]) + CAFE if coffee else ride(x['a']) + minutes(x)[1] + ride(x['b'])
+    need = [min(((cost(x), i, x) for i, x in enumerate(vs)), key=lambda v: v[:2]) for vs in C]
+    return sorted((v for v in need if v[0] <= limit), key=lambda v: v[:2])
 
 def find(s):
     """카카오맵 검색 주소. 이름에 괄호가 있으면 검색이 안 되는 곳이 있어 뗀다."""
@@ -274,7 +275,7 @@ def main():
             body = f'''<h1 class="sr">{h(t)}</h1>{article(x, week, dots, ask)}<p class="use"><a class="btn" href="../../#{x['gu']}-{quote(x['dong'])}{f'/{i + 1}' if i else ''}">내 출발지에서 귀가 시각 계산</a></p>''' + (f'<section><h2>{h(x["dong"])}의 다른 가게</h2><ul class="alts">{more}</ul></section>' if more else '') + (f'<section><h2>{GU[c["gu"]]}의 다른 동네</h2><p class="list">{others}</p></section>' if others else '')
             pages.append(body)
             write(f'site/{path}{file(i) if i else "index.html"}', page(t, f"{x['a'][0]}에서 내려 {x['food']['name']}에서 밥 먹고 {x['cafe']['name']}에서 커피 마시고 돌아오는 길. 걷는 시간 {sum(minutes(x)[0])}분.", body, '../../', path, file=file(i) if i else ''))
-        data.append(dict(k=f"{c['gu']}-{c['dong']}", p=path, g=spot(c['cafe']['xy']), v=[dict(a=x['a'][1], b=x['b'][1], s=[x['a'][0], x['b'][0]], m=minutes(x)[1], w=sum(minutes(x)[0]), n=x['ais'], late=int(bool(LATE_KIND.search(x['food']['kind'] or '')))) for x in vs]))
+        data.append(dict(k=f"{c['gu']}-{c['dong']}", p=path, g=spot(c['cafe']['xy']), v=[dict(a=x['a'][1], b=x['b'][1], s=[x['a'][0], x['b'][0]], m=minutes(x)[1], w=sum(minutes(x)[0]), r=minutes(x)[0][2], k=len(x['cafe']['ais']), n=x['ais'], late=int(bool(LATE_KIND.search(x['food']['kind'] or '')))) for x in vs]))
     for slug, (s, trips) in shops.items():
         p = f'shop/{slug}/'; cat = '카페' if s['cat'] == 'cafes' else '식당'; n = sum(v[0] for v in said[s['cat'], s['id']].values())
         pics.append((f'site/{p}og.png', s['name'], f"{GU[s['gu']]} {s['dong'] or ''} {cat}", [f"AI가 4주 동안 {n}번 꺼낸 {cat}", f"추천한 AI: {', '.join(s['ais'])}"]))
@@ -283,14 +284,15 @@ def main():
     with open('subway.json', encoding='utf8') as f: net = json.load(f)
     say, heard = spoken(); total = sum(map(len, heard.values())); count = {k: sum(k in v for x in heard.values() for v in x.values()) for k in say}
     # 역마다 한 쪽: 3시간이면 다녀올 동네
+    where = dict(stations)
     wide = {n: v for n, p in stations if n in net['names'] for v in [trips_from(n, p, net, C, 180)]}; spots = {n: v for n, v in wide.items() if v}; rank = sorted(spots, key=lambda n: (-len(spots[n]), n))
     top, low = rank[0], min((n for n in ('김포공항역', '노원역', '수서역', '천호역', '강남역') if n in spots), key=lambda n: len(spots[n]))
     for n in rank:
-        p = f'from/{n}/'; v = spots[n]; pics.append((f'site/{p}og.png', n, f'3시간이면 다녀올 동네 {len(v)}곳', [h_ for h_ in (c['dong'] for _, c in v[:3])]))
-        rows = ''.join(f'<li><a href="../../{c["gu"]}/{quote(c["dong"])}/">{h(c["dong"])}</a><span>{h(c["food"]["name"])}, {h(c["cafe"]["name"])}</span><b>{t // 60}시간{f" {t % 60}분" if t % 60 else ""}</b></li>' for t, c in v)
-        body = f'''<p class="ad">밥 50분, 커피 40분, 지하철과 걷는 시간까지</p><h1 class="big">{h(n)}에서 3시간이면 {len(v)}곳</h1><p>{h(n)}에서 나가 밥 먹고 커피 마시고 3시간 안에 돌아올 수 있는 동네입니다. 역 {len(rank)}곳 가운데 {rank.index(n) + 1}번째로 많습니다.</p><p><a class="btn" href="../../?from={quote(n)}">{h(n)}에서 지도 켜기</a></p>
+        p = f'from/{n}/'; v = spots[n]; cafe = trips_from(n, where[n], net, C, 120, True); pics.append((f'site/{p}og.png', n, f'3시간이면 다녀올 동네 {len(v)}곳', [c['dong'] for *_, c in v[:3]]))
+        rows = ''.join(f'<li><a href="../../{c["gu"]}/{quote(c["dong"])}/{f"{i + 1}.html" if i else ""}">{h(c["dong"])}</a><span>{h(c["food"]["name"])}, {h(c["cafe"]["name"])}</span><b>{t // 60}시간{f" {t % 60}분" if t % 60 else ""}</b></li>' for t, i, c in v)
+        body = f'''<p class="ad">밥 50분, 커피 40분, 지하철과 걷는 시간까지</p><h1 class="big">{h(n)}에서 3시간이면 {len(v)}곳</h1><p>{h(n)}에서 나가 밥 먹고 커피 마시고 3시간 안에 돌아올 수 있는 동네입니다. 역 {len(rank)}곳 가운데 {rank.index(n) + 1}번째로 많습니다. 밥을 빼고 커피만 마시면 2시간에 {len(cafe)}곳입니다.</p><p><a class="btn" href="../../?from={quote(n)}">{h(n)}에서 지도 켜기</a></p>
 <section><h2>빨리 다녀올 수 있는 순서</h2><ul class="near">{rows}</ul><p class="src">가게는 GenRank.com의 AI 답변에서 <span>({week} 주 측정)</span><br><a href="https://www.genrank.com/ko-kr/c/places-dining">식당 순위</a> <a href="https://www.genrank.com/ko-kr/c/places-cafes">카페 순위</a></p></section>'''
-        pages.append(body); write(f'site/{p}index.html', page(f'{n}에서 3시간 안에 다녀올 서울 동네 {len(v)}곳', f"{n}에서 나가 밥 먹고 커피 마시고 3시간 안에 돌아올 수 있는 동네: {', '.join(c['dong'] for _, c in v[:5])}. 지하철과 걷는 시간까지 계산했습니다.", body, '../../', p))
+        pages.append(body); write(f'site/{p}index.html', page(f'{n}에서 3시간 안에 다녀올 서울 동네 {len(v)}곳', f"{n}에서 나가 밥 먹고 커피 마시고 3시간 안에 돌아올 수 있는 동네: {', '.join(c['dong'] for *_, c in v[:5])}. 지하철과 걷는 시간까지 계산했습니다.", body, '../../', p))
     # 질문마다 한 쪽: AI 여섯 곳이 답에서 말한 것과 그 답으로 이은 가게
     fresh = [s for s, _ in shops.values() if sum(v[0] for v in said[s['cat'], s['id']].values()) == len(s['ais'])]
     asks = []
@@ -317,7 +319,7 @@ def main():
 <div class="top"><form id="f"><label><input id="o" list="st" value="시청역" autocomplete="off" aria-label="출발역">에서</label> <label><input id="d" type="time" aria-label="나서는 시각">에 나가</label> <label><input id="r" type="time" aria-label="돌아올 시각">까지 돌아오기</label><datalist id="st">{opts}</datalist></form>
 <p class="bar"><button type="button" id="loc">여기서 출발</button><button type="button" id="now" hidden>지금 나서기</button></p>
 <div id="seoul"><svg id="map" viewBox="0 12 {MW} {MH - 24}" role="img" aria-label="정한 시간 안에 다녀올 수 있는 동네를 켠 서울 지도"><image onerror="this.remove()" href="{{seoul}}" width="{MW}" height="{MH}"/><g id="lamps"></g><path id="home" d="M-6-6h12v12h-12z"/><text id="name"></text></svg>
-<div class="dial"><p id="count"></p><input type="range" id="b" min="90" max="360" value="180" aria-label="돌아올 시각까지 남은 시간"><p id="next"></p><p class="zero"><a href="#zero">AI 답 {total}편 중 돌아오는 시간을 말한 답은 {count["돌아오는 시간"]}편</a></p></div></div>
+<div class="dial"><div class="row"><p id="count"></p><p id="meal" role="group" aria-label="무엇을 할지"><button type="button" aria-pressed="true">밥과 커피</button><button type="button" aria-pressed="false">커피만</button></p></div><input type="range" id="b" min="60" max="360" value="180" aria-label="돌아올 시각까지 남은 시간"><p id="next"></p><p class="zero"><a href="#zero">AI 답 {total}편 중 돌아오는 시간을 말한 답은 {count["돌아오는 시간"]}편</a></p></div></div>
 <p id="msg" role="status" aria-live="polite"></p></div><div id="pick">{article(first, week, dots, ask, '')}</div>
 <div id="act" hidden><p class="lit"><button type="button" class="btn" id="light"></button><button type="button" class="ln" id="quick">10초로 미리 보기</button></p><p class="act"><button type="button" id="alt">이 동네 다른 가게</button><button type="button" id="skip">오늘은 여기 말고</button><button type="button" id="done">다녀왔어요</button><button type="button" id="share">같이 갈 사람에게</button></p></div><p id="been" role="status"></p>
 <section id="lampday"><h2>카페 탁자에 놓으면 등불이 되고, 일어날 때 꺼집니다</h2><p>고른 동네의 노란 점이 폰 화면을 가득 채웠다가 일어날 시각까지 줄어듭니다. 놓아두면 빛만 남고, 들면 남은 시간이 보입니다.</p><p>꺼지면 소리가 나는데, 폰을 들고 열 걸음 걸어야 멈춥니다. 앉은 채로는 끌 수 없게 하려는 것입니다. 정말 급하면 끄기를 누르세요. 화면을 켜 둔 동안만 울리니, 주머니에 넣을 때는 캘린더 알림을 쓰세요.</p></section>
