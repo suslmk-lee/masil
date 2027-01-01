@@ -308,14 +308,17 @@ def main():
     opts = ''.join(f'<option value="{h(s[0])}">' for s in stations)
     listing = ''.join(f'<p class="list"><b>{GU[g]}</b><span>' + ' '.join(f'<a href="{g}/{quote(c["dong"])}/">{h(c["dong"])}</a>' for c in cs) + '</span></p>' for g, cs in by.items())
     fact = facts(said); title, desc = '마실: 돌아올 시각까지 걸어서 다녀올 서울 동네', f'데리러 갈 시각, 기차 시각처럼 돌아올 시각을 정하면 그때까지 밥 먹고 커피 마시고 올 수 있는 서울 동네만 켜집니다. AI 여섯 곳이 추천한 가게로 이은 {len(C)}개 동네.'
-    body = f'''<h1>돌아올 시각이 정해진 날, 걸어서 다녀올 동네</h1>
+    # 하루 처음 열 때만: 등불이 묻고, 줄어들어 지도 속 오늘의 동네가 된다. 스크립트가 늦어도 6초 뒤에는 걷힌다
+    body = f'''<script>document.documentElement.classList.add("wait");try{{const d=new Date().toDateString();if(!location.hash&&!location.search.includes("from=")&&localStorage.getItem("dawn")!==d&&!matchMedia("(prefers-reduced-motion: reduce)").matches){{localStorage.setItem("dawn",d);document.documentElement.classList.add("intro")}}}}catch{{}}</script>
+<div id="dawn" aria-hidden="true"><i></i><p><b>몇 시까지<br>돌아와야 하나요?</b>그때까지 다녀올 동네만 켭니다</p></div>
+<h1>돌아올 시각이 정해진 날, 걸어서 다녀올 동네</h1>
 <p id="trip" hidden><span></span> <button type="button" class="btn">등불 켜기</button> <button type="button" class="ln">그만두기</button></p>
 <dialog id="lamp" aria-label="탁자 등불"><i class="disc"></i><p class="lt" role="status"></p><p class="steps" aria-hidden="true">{'<i></i>' * 10}</p><p class="lb"><a class="btn" id="walk">역까지 걷는 길</a><button type="button" id="tell">늦는다고 보내기</button><button type="button" id="off">끄기</button></p></dialog>
 <div class="top"><form id="f"><label><input id="o" list="st" value="시청역" autocomplete="off" aria-label="출발역">에서</label> <label><input id="d" type="time" aria-label="나서는 시각">에 나가</label> <label><input id="r" type="time" aria-label="돌아올 시각">까지 돌아오기</label><datalist id="st">{opts}</datalist></form>
 <p class="bar"><button type="button" id="loc">여기서 출발</button><button type="button" id="now" hidden>지금 나서기</button></p>
 <div id="seoul"><svg id="map" viewBox="0 12 {MW} {MH - 24}" role="img" aria-label="정한 시간 안에 다녀올 수 있는 동네를 켠 서울 지도"><image onerror="this.remove()" href="{{seoul}}" width="{MW}" height="{MH}"/><g id="lamps"></g><path id="home" d="M-6-6h12v12h-12z"/><text id="name"></text></svg>
 <div class="dial"><p id="count"></p><input type="range" id="b" min="90" max="360" value="180" aria-label="돌아올 시각까지 남은 시간"><p id="next"></p><p class="zero"><a href="#zero">AI 답 {total}편 중 돌아오는 시간을 말한 답은 {count["돌아오는 시간"]}편</a></p></div></div>
-<p id="msg" role="status" aria-live="polite"></p></div><script>document.documentElement.classList.add("wait")</script><div id="pick">{article(first, week, dots, ask, '')}</div>
+<p id="msg" role="status" aria-live="polite"></p></div><div id="pick">{article(first, week, dots, ask, '')}</div>
 <div id="act" hidden><p class="lit"><button type="button" class="btn" id="light"></button><button type="button" class="ln" id="quick">10초로 미리 보기</button></p><p class="act"><button type="button" id="alt">이 동네 다른 가게</button><button type="button" id="skip">오늘은 여기 말고</button><button type="button" id="done">다녀왔어요</button><button type="button" id="share">같이 갈 사람에게</button></p></div><p id="been" role="status"></p>
 <section id="lampday"><h2>카페 탁자에 놓으면 등불이 되고, 일어날 때 꺼집니다</h2><p>고른 동네의 노란 점이 폰 화면을 가득 채웠다가 일어날 시각까지 줄어듭니다. 놓아두면 빛만 남고, 들면 남은 시간이 보입니다.</p><p>꺼지면 소리가 나는데, 폰을 들고 열 걸음 걸어야 멈춥니다. 앉은 채로는 끌 수 없게 하려는 것입니다. 정말 급하면 끄기를 누르세요. 화면을 켜 둔 동안만 울리니, 주머니에 넣을 때는 캘린더 알림을 쓰세요.</p></section>
 <section id="zero"><h2>AI 답 {total}편 가운데 돌아오는 시간을 말한 답은 {count['돌아오는 시간']}편</h2><p>서울 {len(GU)}개 지역의 맛집과 카페를 AI 여섯 곳에 물은 이번 주 답을 모두 세었습니다. 영업시간이나 휴무는 {count['영업시간이나 휴무']}편, 줄이나 대기는 {count['줄이나 대기']}편이 말합니다. 다녀오는 데 얼마나 걸리는지, 몇 시에 일어나야 하는지는 {'한 편도 말하지 않습니다' if not count['돌아오는 시간'] else '거의 말하지 않습니다'}.</p>
