@@ -1,4 +1,9 @@
-const $ = id => document.getElementById(id), store = { get: k => { try { return JSON.parse(localStorage.getItem(k)) } catch { return null } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch {} } };
+const $ = id => document.getElementById(id);
+// 저장을 막아 둔 브라우저에서도 이 화면을 보는 동안은 기억한다
+const kept = {}, store = {
+  get: k => { try { return JSON.parse(localStorage.getItem(k)) } catch { return kept[k] ?? null } },
+  set: (k, v) => { kept[k] = v; try { localStorage.setItem(k, JSON.stringify(v)) } catch {} }
+};
 const V = document.currentScript.dataset.v;
 let D, sky = null, here = null, skip = 0, alt = 0, shown = null, turn = 0, cur = null, live = false, ret = 0, late = '', coffee = store.get('coffee') || false;
 
