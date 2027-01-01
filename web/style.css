@@ -120,3 +120,7 @@ section:has(> details:only-child) + section:has(> details:only-child) { margin-t
 /* 묻는 동안에는 같은 시각이 두 번 나오지 않게 입력줄을 접는다 */
 @media (max-width: 859px) { .intro #f { display: none } .intro #dawn { margin-bottom: 0 } }
 #dawn span { display: block }
+#peek { background: none; border: 0; padding: 0; margin: 4px 0 -10px; min-height: 44px; color: var(--ink); font-size: .9375rem; font-weight: 700; text-decoration: underline; text-underline-offset: 3px }
+@media (min-width: 860px) { #peek { margin: 0 } .intro #dawn { display: grid; grid-template-columns: 1fr 360px; row-gap: 0 } #dawn #picks { grid-row: 1 / 3; grid-column: 2 } #peek { justify-self: start } }
+/* 나서기 단추까지 첫 화면에 들어오게 지도를 낮춘다 */
+@media (max-width: 859px) { .intro #map { height: 28.5vh } }
